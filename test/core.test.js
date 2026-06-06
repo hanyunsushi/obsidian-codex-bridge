@@ -16,6 +16,16 @@ test("resolveScope rejects paths that escape the vault", () => {
   assert.throws(() => resolveScope(settings, "bad", root), /escapes vault root/);
 });
 
+test("mergeSettings drops deprecated direct Codex runtime settings", () => {
+  const settings = mergeSettings({
+    codex: { provider: "codex", bin: "/tmp/codex" },
+    agent: { pluginId: "codex-ai-agent" },
+  });
+
+  assert.equal(Object.hasOwn(settings, "codex"), false);
+  assert.equal(settings.agent.pluginId, "codex-ai-agent");
+});
+
 test("resolveScope accepts a subfolder under the vault", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-scope-"));
   const settings = mergeSettings({ scopes: [{ id: "xinsha", label: "新沙", path: "新沙营销知识库" }] });

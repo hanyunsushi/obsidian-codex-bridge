@@ -3,7 +3,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { mergePluginData, mergeSettings } from "./core/config.js";
 import { computeComplexity, isQaEligible } from "./core/complexity.js";
-import { askWithProvider } from "./core/codex.js";
+import { askWithCodexAgent } from "./core/codex-agent.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
@@ -139,10 +139,11 @@ class ObsidianCodexBridgePlugin extends Plugin {
 
     try {
       const startedAt = Date.now();
-      write("ready", { ok: true, scopeId: scope.id, provider: settings.codex.provider });
+      write("ready", { ok: true, scopeId: scope.id, provider: "codex-ai-agent" });
       const context = searchMarkdownScope({ scope, question, settings });
       write("retrieval", { sources: context.map((item) => item.path) });
-      const result = await askWithProvider({
+      const result = await askWithCodexAgent({
+        app: this.app,
         settings,
         scope,
         question,
@@ -300,24 +301,10 @@ class BridgeSettingTab extends PluginSettingTab {
       }));
 
     new Setting(containerEl)
-      .setName("Codex provider")
-      .setDesc("Use codex for real answers, mock for UI/rating tests.")
-      .addDropdown((dropdown) => dropdown
-        .addOption("codex", "codex")
-        .addOption("mock", "mock")
-        .setValue(settings.codex.provider)
-        .onChange(async (value) => this.plugin.updateSettings({ ...settings, codex: { ...settings.codex, provider: value } })));
-
-    new Setting(containerEl)
-      .setName("Codex binary")
-      .addText((text) => text.setValue(settings.codex.bin).onChange(async (value) => {
-        await this.plugin.updateSettings({ ...settings, codex: { ...settings.codex, bin: value.trim() } });
-      }));
-
-    new Setting(containerEl)
-      .setName("Model")
-      .addText((text) => text.setValue(settings.codex.model).onChange(async (value) => {
-        await this.plugin.updateSettings({ ...settings, codex: { ...settings.codex, model: value.trim() } });
+      .setName("Codex Agent plugin ID")
+      .setDesc("Bridge answers are delegated to this enabled Obsidian plugin via bridgeAsk().")
+      .addText((text) => text.setValue(settings.agent.pluginId).onChange(async (value) => {
+        await this.plugin.updateSettings({ ...settings, agent: { ...settings.agent, pluginId: value.trim() || "codex-ai-agent" } });
       }));
 
     new Setting(containerEl)

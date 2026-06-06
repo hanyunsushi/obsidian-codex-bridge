@@ -6,13 +6,8 @@ export const DEFAULT_SETTINGS = {
     port: 43110,
     token: "",
   },
-  codex: {
-    provider: "codex",
-    bin: "/Applications/Codex.app/Contents/Resources/codex",
-    model: "gpt-5.5",
-    reasoningEffort: "medium",
-    timeoutMs: 180000,
-    extraPath: "",
+  agent: {
+    pluginId: "codex-ai-agent",
   },
   retrieval: {
     maxFiles: 8,
@@ -58,15 +53,16 @@ export function createDefaultState() {
 }
 
 export function mergeSettings(overrides = {}) {
+  const { codex: _deprecatedCodex, ...activeOverrides } = overrides;
   return {
     ...DEFAULT_SETTINGS,
-    ...overrides,
-    server: { ...DEFAULT_SETTINGS.server, ...(overrides.server || {}) },
-    codex: { ...DEFAULT_SETTINGS.codex, ...(overrides.codex || {}) },
-    retrieval: { ...DEFAULT_SETTINGS.retrieval, ...(overrides.retrieval || {}) },
-    qa: { ...DEFAULT_SETTINGS.qa, ...(overrides.qa || {}) },
-    trust: { ...DEFAULT_SETTINGS.trust, ...(overrides.trust || {}) },
-    scopes: Array.isArray(overrides.scopes) ? overrides.scopes : DEFAULT_SETTINGS.scopes,
+    ...activeOverrides,
+    server: { ...DEFAULT_SETTINGS.server, ...(activeOverrides.server || {}) },
+    agent: { ...DEFAULT_SETTINGS.agent, ...(activeOverrides.agent || {}) },
+    retrieval: { ...DEFAULT_SETTINGS.retrieval, ...(activeOverrides.retrieval || {}) },
+    qa: { ...DEFAULT_SETTINGS.qa, ...(activeOverrides.qa || {}) },
+    trust: { ...DEFAULT_SETTINGS.trust, ...(activeOverrides.trust || {}) },
+    scopes: Array.isArray(activeOverrides.scopes) ? activeOverrides.scopes : DEFAULT_SETTINGS.scopes,
   };
 }
 

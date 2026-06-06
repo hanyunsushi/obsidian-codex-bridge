@@ -1,8 +1,8 @@
 # Obsidian Codex Bridge
 
-Obsidian Codex Bridge is an Obsidian desktop plugin that exposes a local web UI and API for asking scoped questions over the active vault through Codex.
+Obsidian Codex Bridge is an Obsidian desktop plugin that exposes a local web UI and API for asking scoped questions over the active vault through the existing `codex-ai-agent` Obsidian plugin.
 
-It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs inside Obsidian, reads the vault through the local filesystem path, calls `codex app-server --listen stdio://` on demand, streams responses over SSE, and writes approved QA records back into the selected scope.
+It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs inside Obsidian, reads the vault through the local filesystem path, delegates answers to `codex-ai-agent.bridgeAsk()`, streams responses over SSE, and writes approved QA records back into the selected scope. The bridge does not spawn Codex directly.
 
 ## Features
 
@@ -14,7 +14,8 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - QA Markdown rotation at 4 MB per file.
 - Risk review block when a captured QA answer later drops below the rating threshold.
 - Per-user trust score with outlier penalty.
-- Obsidian settings tab for port, token, provider, model, QA thresholds, and scopes.
+- Obsidian settings tab for port, token, target agent plugin id, QA thresholds, and scopes.
+- Repeatable patch script for adding `bridgeAsk()` to the installed `codex-ai-agent` bundle.
 
 ## Project Layout
 
@@ -36,12 +37,24 @@ Installed plugin files:
 
 Plugin data is stored by Obsidian under the plugin id in the active vault.
 
+The bridge depends on the installed Codex agent plugin:
+
+```text
+/Users/hinaw/Library/Mobile Documents/com~apple~CloudDocs/obsidian vault/knowledge vault/.obsidian/plugins/codex-ai-agent
+```
+
 ## Development
 
 ```bash
 cd /Users/hinaw/obsidian-codex-bridge
 npm install
 npm run verify
+```
+
+Patch the installed `codex-ai-agent` bundle after a fresh install or upstream update:
+
+```bash
+node scripts/patch-codex-ai-agent.mjs
 ```
 
 Install the built plugin into the active vault:
@@ -76,5 +89,7 @@ Authorization: Bearer <token>
 
 - The server binds to `127.0.0.1` by default.
 - Do not expose it publicly without a token and a reverse-proxy authentication layer.
-- Codex runs with read-only sandbox and no network access in this bridge.
+- Requests flow as `web UI -> obsidian-codex-bridge -> codex-ai-agent.bridgeAsk() -> codex-ai-agent adapter`.
+- Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
+- Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
 - QA write-back is done by the plugin itself after user rating, inside the selected scope only.
