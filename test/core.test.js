@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/config.js";
+import { computeComplexity, isQaEligible } from "../src/core/complexity.js";
+import { resolveScope } from "../src/core/scope.js";
+import { recordUserRating, weightedAverage } from "../src/core/trust.js";
+import { searchMarkdownScope } from "../src/core/search.js";
+
+test("resolveScope rejects paths that escape the vault", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-scope-"));
+  const settings = mergeSettings({ scopes: [{ id: "bad", label: "Bad", path: "../outside" }] });
+
+  assert.throws(() => resolveScope(settings, "bad", root), /escapes vault root/);
+});
+
+test("resolveScope accepts a subfolder under the vault", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-scope-"));
+  const settings = mergeSettings({ scopes: [{ id: "xinsha", label: "新沙", path: "新沙营销知识库" }] });
+  const scope = resolveScope(settings, "xinsha", root);
+
+  assert.equal(scope.scopeRoot, path.join(root, "新沙营销知识库"));
+});
+
+test("searchMarkdownScope ranks matching Markdown in the selected scope", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-search-"));
+  const scopeRoot = path.join(root, "新沙营销知识库");
+  fs.mkdirSync(scopeRoot);
+  fs.writeFileSync(path.join(scopeRoot, "a.md"), "审批流程需要先提交申请再复核。");
+  fs.writeFileSync(path.join(scopeRoot, "b.md"), "无关内容。");
+  const settings = mergeSettings({ retrieval: { maxFiles: 3, maxCharsPerFile: 1000, maxTotalChars: 2000 } });
+  const scope = { id: "xinsha", label: "新沙", path: "新沙营销知识库", vaultRoot: root, scopeRoot };
+
+  const result = searchMarkdownScope({ scope, question: "审批流程怎么走", settings });
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].path, "新沙营销知识库/a.md");
+});
+
+test("complex multi-source answers become eligible for QA capture", () => {
+  const settings = DEFAULT_SETTINGS;
+  const complexity = computeComplexity({
+    question: "请结合制度说明这个审批流程应该怎么判断风险并给出处理方案？",
+    answer: "这是一个需要综合多个制度条款的回答。".repeat(40),
+    sources: ["a.md", "b.md"],
+  });
+
+  assert.ok(complexity >= 0.55);
+  assert.equal(isQaEligible({ stars: 4, complexity, settings }), true);
+});
+
+test("short factual answers do not become QA even with high rating", () => {
+  const settings = DEFAULT_SETTINGS;
+  const complexity = computeComplexity({
+    question: "电话多少？",
+    answer: "0755-82848112",
+    sources: ["a.md"],
+  });
+
+  assert.ok(complexity < 0.55);
+  assert.equal(isQaEligible({ stars: 5, complexity, settings }), false);
+});
+
+test("user trust drops when ratings are repeatedly far from the weighted average", () => {
+  const settings = DEFAULT_SETTINGS;
+  const state = { users: {} };
+  recordUserRating(state, { userId: "u1", stars: 1, comparisonAverage: 5 }, settings);
+  recordUserRating(state, { userId: "u1", stars: 1, comparisonAverage: 5 }, settings);
+  recordUserRating(state, { userId: "u1", stars: 1, comparisonAverage: 5 }, settings);
+
+  assert.ok(state.users.u1.trust < 1);
+  assert.equal(state.users.u1.outliers, 3);
+});
+
+test("weightedAverage respects rating weights", () => {
+  assert.equal(
+    weightedAverage([
+      { stars: 5, weight: 1 },
+      { stars: 1, weight: 0.25 },
+    ]),
+    4.2,
+  );
+});

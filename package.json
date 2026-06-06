@@ -1,0 +1,15 @@
+{
+  "name": "obsidian-codex-bridge",
+  "version": "0.1.0",
+  "description": "Obsidian-local Codex bridge with scoped vault QA, streaming web UI, ratings, and QA capture.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js",
+    "verify": "npm test && npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "obsidian-codex-bridge",
+  "name": "Obsidian Codex Bridge",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Expose a scoped localhost web API for Codex answers over the current Obsidian vault.",
+  "author": "hinaw",
+  "isDesktopOnly": true
+}
