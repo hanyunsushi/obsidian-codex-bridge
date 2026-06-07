@@ -6,30 +6,58 @@ export function appJs() {
 
 const state = {
   settings: null,
+  publicState: null,
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
+  messages: [],
 };
 
 const els = {
-  status: document.getElementById("status"),
-  token: document.getElementById("token"),
+  appShell: document.getElementById("appShell"),
+  sidebar: document.getElementById("sidebar"),
+  scrim: document.getElementById("scrim"),
+  collapseBtn: document.getElementById("collapseBtn"),
+  openDrawerBtn: document.getElementById("openDrawerBtn"),
+  closeDrawerBtn: document.getElementById("closeDrawerBtn"),
+  modelTrigger: document.getElementById("modelTrigger"),
+  modelMenu: document.getElementById("modelMenu"),
+  currentModel: document.getElementById("currentModel"),
+  accountBtn: document.getElementById("accountBtn"),
+  settingsBtn: document.getElementById("settingsBtn"),
+  accountMenu: document.getElementById("accountMenu"),
+  promptInput: document.getElementById("promptInput"),
+  sendBtn: document.getElementById("sendBtn"),
+  composerForm: document.getElementById("composerForm"),
+  composerNote: document.getElementById("composerNote"),
+  thread: document.getElementById("thread"),
+  messages: document.getElementById("messages"),
+  historyList: document.getElementById("historyList"),
+  historySearch: document.getElementById("historySearch"),
+  newChatBtn: document.getElementById("newChatBtn"),
+  topTitle: document.getElementById("topTitle"),
+  serviceStatus: document.getElementById("serviceStatus"),
+  statusUser: document.getElementById("statusUser"),
+  qaCount: document.getElementById("qaCount"),
+  scopeFocusBtn: document.getElementById("scopeFocusBtn"),
+  stateBtn: document.getElementById("stateBtn"),
+  policyBtn: document.getElementById("policyBtn"),
+  shareBtn: document.getElementById("shareBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
+  token: document.getElementById("token"),
   reload: document.getElementById("reload"),
-  messages: document.getElementById("messages"),
-  askForm: document.getElementById("askForm"),
-  question: document.getElementById("question"),
-  send: document.getElementById("send"),
   authForm: document.getElementById("authForm"),
   loginName: document.getElementById("loginName"),
   loginPassword: document.getElementById("loginPassword"),
-  login: document.getElementById("login"),
   register: document.getElementById("register"),
   logout: document.getElementById("logout"),
-  userPanel: document.getElementById("userPanel"),
+  sessionPanel: document.getElementById("sessionPanel"),
   userName: document.getElementById("userName"),
   userTrust: document.getElementById("userTrust"),
-  avatar: document.getElementById("avatar"),
+  sidebarAvatar: document.getElementById("sidebarAvatar"),
+  accountAvatar: document.getElementById("accountAvatar"),
+  accountName: document.getElementById("accountName"),
+  accountTrust: document.getElementById("accountTrust"),
   authHint: document.getElementById("authHint"),
 };
 
@@ -67,18 +95,89 @@ async function readJsonResponse(res) {
   }
 }
 
+function openDrawer() {
+  els.sidebar.classList.add("mobile-open");
+  els.scrim.classList.add("open");
+}
+
+function closeDrawer() {
+  els.sidebar.classList.remove("mobile-open");
+  els.scrim.classList.remove("open");
+}
+
+function closeMenus() {
+  els.modelMenu.classList.remove("open");
+  els.accountMenu.classList.remove("open");
+  els.modelTrigger.setAttribute("aria-expanded", "false");
+}
+
+function setActiveNav(view) {
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.view === view);
+  });
+}
+
+function setStatus(text, kind = "") {
+  els.currentModel.textContent = text;
+  els.currentModel.className = "model-name" + (kind ? " bridge-" + kind : "");
+  els.serviceStatus.textContent = text;
+  els.serviceStatus.className = kind ? "bridge-" + kind : "";
+}
+
 async function loadSettings() {
-  setStatus("连接中", "");
+  setStatus("连接中");
   state.settings = await api("/api/settings");
   els.scope.innerHTML = "";
-  for (const scope of state.settings.scopes) {
+  els.modelMenu.innerHTML = "";
+
+  for (const scope of state.settings.scopes || []) {
     const option = document.createElement("option");
     option.value = scope.id;
     option.textContent = scope.label || scope.id;
     els.scope.appendChild(option);
+
+    const menuOption = document.createElement("button");
+    menuOption.type = "button";
+    menuOption.className = "model-option";
+    menuOption.dataset.scopeId = scope.id;
+    menuOption.innerHTML = '<strong></strong><span class="model-badge">范围</span><p></p>';
+    menuOption.querySelector("strong").textContent = scope.label || scope.id;
+    menuOption.querySelector("p").textContent = scope.description || scope.path || "";
+    menuOption.addEventListener("click", () => {
+      els.scope.value = scope.id;
+      updateScopeHint();
+      closeMenus();
+    });
+    els.modelMenu.appendChild(menuOption);
   }
+
   updateScopeHint();
-  setStatus("就绪", "ok");
+  setStatus("就绪", "status");
+}
+
+async function loadPublicState() {
+  try {
+    state.publicState = await api("/api/state");
+    renderPublicState();
+  } catch (error) {
+    els.qaCount.textContent = "需授权";
+  }
+}
+
+function renderPublicState() {
+  const qaRecords = state.publicState?.qaRecords || [];
+  els.qaCount.textContent = qaRecords.length + " 条";
+}
+
+function updateScopeHint() {
+  const scope = state.settings?.scopes.find((item) => item.id === els.scope.value);
+  if (!scope) return;
+  els.scopeHint.textContent = scope.description || scope.path || "";
+  els.currentModel.textContent = scope.label || scope.id;
+  els.topTitle.textContent = "范围：" + (scope.label || scope.id);
+  document.querySelectorAll(".model-option").forEach((item) => {
+    item.classList.toggle("active", item.dataset.scopeId === scope.id);
+  });
 }
 
 async function loadCurrentUser() {
@@ -99,58 +198,125 @@ async function loadCurrentUser() {
 function setUser(user) {
   state.user = user || null;
   if (!state.user) {
-    els.userPanel.hidden = true;
     els.authForm.hidden = false;
-    els.logout.hidden = true;
+    els.sessionPanel.hidden = true;
+    setUserText("未登录", "请登录本地用户");
     els.authHint.textContent = "用于区分评分来源和计算用户置信度。";
+    els.statusUser.textContent = "未登录";
     updateSendState();
     return;
   }
-  els.userPanel.hidden = false;
+
   els.authForm.hidden = true;
-  els.logout.hidden = false;
-  els.userName.textContent = state.user.displayName || state.user.loginName || state.user.id;
-  els.avatar.textContent = initials(els.userName.textContent);
-  els.userTrust.textContent = "置信度 " + formatTrust(state.user.trust) + " · 评分 " + (state.user.ratings || 0) + " 次";
+  els.sessionPanel.hidden = false;
+  const name = state.user.displayName || state.user.loginName || state.user.id;
+  const detail = "置信度 " + formatTrust(state.user.trust) + " · 评分 " + (state.user.ratings || 0) + " 次";
+  setUserText(name, detail);
+  els.statusUser.textContent = name;
   updateSendState();
 }
 
-function setStatus(text, kind) {
-  els.status.textContent = text;
-  els.status.className = "status" + (kind ? " " + kind : "");
+function setUserText(name, detail) {
+  const avatarText = initials(name);
+  els.userName.textContent = name;
+  els.userTrust.textContent = detail;
+  els.accountName.textContent = name;
+  els.accountTrust.textContent = detail;
+  els.sidebarAvatar.textContent = avatarText;
+  els.accountAvatar.textContent = avatarText;
 }
 
-function updateScopeHint() {
-  const scope = state.settings?.scopes.find((item) => item.id === els.scope.value);
-  els.scopeHint.textContent = scope ? (scope.description || scope.path || "") : "";
+function updateSendState() {
+  const hasText = els.promptInput.value.trim().length > 0;
+  els.sendBtn.disabled = !state.user || !hasText;
+  els.promptInput.placeholder = state.user ? "向 Obsidian Codex 提问..." : "请先登录或注册本地用户";
+  els.composerNote.textContent = state.user
+    ? "回答会显示来源；4 星以上且复杂度达标的回答会写入当前范围 QA。"
+    : "请先登录本地用户；用户身份用于评分可信度和 QA 沉淀。";
 }
 
-function ensureMessageArea() {
-  const empty = els.messages.querySelector(".empty-state");
-  if (empty) empty.remove();
+function resizeComposer() {
+  els.promptInput.style.height = "auto";
+  els.promptInput.style.height = Math.min(els.promptInput.scrollHeight, 210) + "px";
 }
 
-function addMessage(role, body, type = "assistant") {
-  ensureMessageArea();
+function emptyStateHtml() {
+  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark">OC</div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合高评分后沉淀成 QA。</span></button></div></div></div>';
+}
+
+function clearThread() {
+  state.messages = [];
+  els.thread.innerHTML = emptyStateHtml();
+  renderHistory();
+  els.topTitle.textContent = "新问答";
+  bindPromptCards();
+}
+
+function bindPromptCards(root = document) {
+  root.querySelectorAll(".prompt-card").forEach((card) => {
+    if (card.dataset.bound) return;
+    card.dataset.bound = "true";
+    card.addEventListener("click", () => {
+      els.promptInput.value = card.dataset.prompt || "";
+      resizeComposer();
+      updateSendState();
+      els.promptInput.focus();
+    });
+  });
+}
+
+function removeEmptyState() {
+  els.thread.querySelector(".empty-state")?.remove();
+}
+
+function addMessage(role, text, type = role) {
+  removeEmptyState();
   const node = document.createElement("article");
   node.className = "message " + type;
-  node.innerHTML = '<div class="role"></div><div class="bubble"><div class="body"></div></div>';
-  node.querySelector(".role").textContent = role;
-  node.querySelector(".body").textContent = body;
-  els.messages.appendChild(node);
-  scrollMessages();
+  if (type === "user") {
+    node.innerHTML = '<div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button">复制</button></div></div><div class="message-avatar">你</div>';
+  } else {
+    node.innerHTML = '<div class="message-avatar">OC</div><div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button">复制</button></div></div>';
+  }
+  node.querySelector(".bridge-text").textContent = text;
+  els.thread.appendChild(node);
+  bindCopyButtons(node);
+  scrollMessagesToBottom();
   return node;
+}
+
+function createTypingMessage() {
+  const node = addMessage("assistant", "", "assistant");
+  node.querySelector(".bubble").innerHTML = '<div class="typing" aria-label="Codex 正在回复"><i></i><i></i><i></i></div>';
+  return node;
+}
+
+function setAssistantText(node, text) {
+  const bubble = node.querySelector(".bubble");
+  let body = bubble.querySelector(".bridge-text");
+  if (!body) {
+    bubble.innerHTML = '<div class="bridge-text"></div>';
+    body = bubble.querySelector(".bridge-text");
+  }
+  body.textContent = text;
+}
+
+function renderSources(messageNode, sources) {
+  if (!sources.length) return;
+  const bubble = messageNode.querySelector(".bubble");
+  const src = bubble.querySelector(".sources-box") || bubble.appendChild(document.createElement("div"));
+  src.className = "sources-box";
+  src.textContent = "来源：" + sources.join("；");
 }
 
 function addRating(node, message) {
   const bubble = node.querySelector(".bubble");
   const box = document.createElement("div");
-  box.className = "rating";
+  box.className = "rating-row";
   box.textContent = "评价回答：";
   for (let i = 1; i <= 5; i++) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "star";
     btn.textContent = "★";
     btn.title = String(i);
     btn.addEventListener("click", async () => {
@@ -159,11 +325,12 @@ function addRating(node, message) {
           method: "POST",
           body: JSON.stringify({ messageId: message.id, stars: i }),
         });
-        [...box.querySelectorAll(".star")].forEach((item, idx) => item.classList.toggle("is-active", idx < i));
+        [...box.querySelectorAll("button")].forEach((item, idx) => item.classList.toggle("active", idx < i));
         const note = box.querySelector(".rating-note") || box.appendChild(document.createElement("span"));
         note.className = "rating-note";
-        note.textContent = result.message.qaFile ? "已满足条件并写入 QA" : "已记录评分";
+        note.textContent = result.message.qaFile ? "已写入 QA" : "已记录评分";
         if (result.user && state.user?.id === result.user.id) setUser(result.user);
+        await loadPublicState();
       } catch (error) {
         showInlineError(error.message);
       }
@@ -189,28 +356,25 @@ function parseSse(buffer, onEvent) {
 }
 
 async function ask(question) {
-  if (!state.user) {
-    throw new Error("请先登录或注册本地用户。");
-  }
-  els.send.disabled = true;
-  addMessage("你", question, "user");
-  const assistant = addMessage("Codex", "", "assistant");
-  const body = assistant.querySelector(".body");
+  if (!state.user) throw new Error("请先登录或注册本地用户。");
+  addMessage("user", question, "user");
+  addHistory(question);
+  const assistant = createTypingMessage();
   let buffer = "";
   let finalMessage = null;
   let streamError = null;
-  setStatus("思考中", "ok");
+  setStatus("思考中", "status");
+
   const res = await fetch("/api/ask/stream", {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({
-      scopeId: els.scope.value,
-      question,
-    }),
+    body: JSON.stringify({ scopeId: els.scope.value, question }),
   });
   if (!res.ok || !res.body) {
-    throw new Error("请求失败");
+    const payload = await readJsonResponse(res);
+    throw new Error(payload.error || "请求失败");
   }
+
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   while (true) {
@@ -218,30 +382,57 @@ async function ask(question) {
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     buffer = parseSse(buffer, (event, data) => {
-      if (event === "provider_event" && data.delta) body.textContent += data.delta;
+      if (event === "provider_event" && data.delta) {
+        const current = assistant.querySelector(".bridge-text")?.textContent || "";
+        setAssistantText(assistant, current + data.delta);
+      }
       if (event === "retrieval") renderSources(assistant, data.sources || []);
       if (event === "message") finalMessage = data;
       if (event === "error") streamError = new Error(data.error || "请求失败");
     });
-    scrollMessages();
+    scrollMessagesToBottom();
   }
+
   if (streamError) throw streamError;
   if (finalMessage) {
-    body.textContent = finalMessage.answer;
+    setAssistantText(assistant, finalMessage.answer);
     renderSources(assistant, finalMessage.sources || []);
     addRating(assistant, finalMessage);
-  } else if (!body.textContent.trim()) {
-    body.textContent = "没有收到回答。";
+    await loadPublicState();
+  } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
+    setAssistantText(assistant, "没有收到回答。");
   }
-  setStatus("就绪", "ok");
+  updateScopeHint();
 }
 
-function renderSources(messageNode, sources) {
-  if (!sources.length) return;
-  const bubble = messageNode.querySelector(".bubble");
-  const src = bubble.querySelector(".sources") || bubble.appendChild(document.createElement("div"));
-  src.className = "sources";
-  src.textContent = "来源：" + sources.join("；");
+function addHistory(question) {
+  state.messages.unshift({ question, at: new Date() });
+  state.messages = state.messages.slice(0, 12);
+  renderHistory();
+}
+
+function renderHistory() {
+  if (!state.messages.length) {
+    els.historyList.innerHTML = '<div class="history-empty">暂无记录。登录后发送的问题会显示在这里。</div>';
+    return;
+  }
+  els.historyList.innerHTML = "";
+  for (const item of state.messages) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "history-row";
+    row.dataset.title = item.question;
+    row.innerHTML = '<span class="history-title"></span><span class="history-meta"><span>问答</span><span>刚刚</span></span>';
+    row.querySelector(".history-title").textContent = item.question;
+    row.addEventListener("click", () => {
+      els.promptInput.value = item.question;
+      resizeComposer();
+      updateSendState();
+      closeDrawer();
+      els.promptInput.focus();
+    });
+    els.historyList.appendChild(row);
+  }
 }
 
 async function submitAuth(mode) {
@@ -259,20 +450,41 @@ async function submitAuth(mode) {
   localStorage.setItem(storage.session, state.sessionToken);
   els.loginPassword.value = "";
   setUser(result.user);
+  els.accountMenu.classList.remove("open");
 }
 
 function showInlineError(message) {
   setStatus("失败", "error");
-  addMessage("错误", message, "error");
+  addMessage("assistant", message, "error");
 }
 
-function scrollMessages() {
-  els.messages.scrollTop = els.messages.scrollHeight;
+function showSystemMessage(message) {
+  addMessage("assistant", message, "assistant");
+}
+
+function scrollMessagesToBottom() {
+  els.messages.scrollTo({ top: els.messages.scrollHeight, behavior: "smooth" });
+}
+
+function bindCopyButtons(scope = document) {
+  scope.querySelectorAll(".tool-btn").forEach((button) => {
+    if (button.dataset.bound) return;
+    button.dataset.bound = "true";
+    button.addEventListener("click", async () => {
+      const bubble = button.closest(".message-body")?.querySelector(".bubble");
+      if (!bubble) return;
+      try {
+        await navigator.clipboard.writeText(bubble.innerText);
+        const old = button.textContent;
+        button.textContent = "已复制";
+        setTimeout(() => button.textContent = old, 1000);
+      } catch {}
+    });
+  });
 }
 
 function initials(name) {
-  const trimmed = String(name || "U").trim();
-  return trimmed.slice(0, 2).toUpperCase();
+  return String(name || "你").trim().slice(0, 2).toUpperCase();
 }
 
 function formatTrust(value) {
@@ -280,17 +492,50 @@ function formatTrust(value) {
   return Math.round(number * 100) + "%";
 }
 
-function resizeComposer() {
-  els.question.style.height = "auto";
-  els.question.style.height = Math.min(180, Math.max(46, els.question.scrollHeight)) + "px";
+els.collapseBtn.addEventListener("click", () => els.appShell.classList.toggle("sidebar-collapsed"));
+els.openDrawerBtn.addEventListener("click", openDrawer);
+els.closeDrawerBtn.addEventListener("click", closeDrawer);
+els.scrim.addEventListener("click", closeDrawer);
+
+els.modelTrigger.addEventListener("click", (event) => {
+  event.stopPropagation();
+  els.modelMenu.classList.toggle("open");
+  els.accountMenu.classList.remove("open");
+  els.modelTrigger.setAttribute("aria-expanded", els.modelMenu.classList.contains("open"));
+});
+
+function toggleAccount(event) {
+  event.stopPropagation();
+  els.accountMenu.classList.toggle("open");
+  els.modelMenu.classList.remove("open");
 }
 
-function updateSendState() {
-  els.send.disabled = !state.user;
-  els.question.placeholder = state.user
-    ? "输入问题。Shift+Enter 换行，Enter 发送。"
-    : "请先登录或注册本地用户。";
-}
+els.accountBtn.addEventListener("click", toggleAccount);
+els.settingsBtn.addEventListener("click", toggleAccount);
+els.accountMenu.addEventListener("click", (event) => event.stopPropagation());
+els.modelMenu.addEventListener("click", (event) => event.stopPropagation());
+document.addEventListener("click", closeMenus);
+
+els.promptInput.addEventListener("input", () => {
+  resizeComposer();
+  updateSendState();
+});
+
+els.composerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = els.promptInput.value.trim();
+  if (!text) return;
+  els.promptInput.value = "";
+  resizeComposer();
+  updateSendState();
+  try {
+    await ask(text);
+  } catch (error) {
+    showInlineError(error.message);
+  } finally {
+    updateSendState();
+  }
+});
 
 els.authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -318,39 +563,89 @@ els.logout.addEventListener("click", async () => {
   setUser(null);
 });
 
-els.askForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const q = els.question.value.trim();
-  if (!q) return;
-  els.question.value = "";
-  resizeComposer();
+els.scope.addEventListener("change", updateScopeHint);
+els.reload.addEventListener("click", async () => {
   try {
-    await ask(q);
+    await loadSettings();
+    await loadPublicState();
   } catch (error) {
     showInlineError(error.message);
-  } finally {
-    els.send.disabled = false;
   }
 });
-
-els.question.addEventListener("input", resizeComposer);
-els.question.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault();
-    els.askForm.requestSubmit();
-  }
-});
-els.scope.addEventListener("change", updateScopeHint);
 els.token.addEventListener("input", () => localStorage.setItem(storage.apiToken, els.token.value.trim()));
-els.reload.addEventListener("click", () => loadSettings().catch((error) => showInlineError(error.message)));
+els.newChatBtn.addEventListener("click", () => {
+  closeDrawer();
+  clearThread();
+});
+els.scopeFocusBtn.addEventListener("click", () => {
+  setActiveNav("scope");
+  closeDrawer();
+  els.scope.focus();
+});
+els.stateBtn.addEventListener("click", async () => {
+  setActiveNav("qa");
+  await loadPublicState();
+  showSystemMessage("当前已沉淀 QA：" + els.qaCount.textContent + "。达到评分和复杂度阈值后，会写入所选范围的 00-qa 目录。");
+});
+els.policyBtn.addEventListener("click", () => {
+  showSystemMessage("回答链路：网页 -> obsidian-codex-bridge -> codex-ai-agent.bridgeAsk()。Bridge 会限制检索范围，QA 只写回当前范围。");
+});
+els.shareBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    const old = els.topTitle.textContent;
+    els.topTitle.textContent = "已复制本地链接";
+    setTimeout(() => els.topTitle.textContent = old, 1200);
+  } catch {}
+});
+els.historySearch.addEventListener("input", () => {
+  const query = els.historySearch.value.trim().toLowerCase();
+  els.historyList.querySelectorAll(".history-row").forEach((row) => {
+    row.style.display = row.dataset.title.toLowerCase().includes(query) ? "" : "none";
+  });
+});
+document.querySelectorAll(".nav-item").forEach((item) => {
+  item.addEventListener("click", async () => {
+    const view = item.dataset.view;
+    setActiveNav(view);
+    closeDrawer();
+    if (view === "chat") {
+      els.promptInput.focus();
+    } else if (view === "scope") {
+      els.scope.focus();
+    } else if (view === "qa") {
+      await loadPublicState();
+      showSystemMessage("当前已沉淀 QA：" + els.qaCount.textContent + "。");
+    } else if (view === "account") {
+      els.accountMenu.classList.add("open");
+    }
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeDrawer();
+    closeMenus();
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    els.historySearch.focus();
+    openDrawer();
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    els.composerForm.requestSubmit();
+  }
+});
 
 (async function init() {
   try {
     await loadSettings();
     await loadCurrentUser();
+    await loadPublicState();
+    bindPromptCards();
+    renderHistory();
     resizeComposer();
+    updateSendState();
   } catch (error) {
-    setStatus("失败", "error");
     showInlineError(error.message);
   }
 })();

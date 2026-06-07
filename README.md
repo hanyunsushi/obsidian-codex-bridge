@@ -9,7 +9,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local web UI and API at `http://127.0.0.1:43110`.
 - Scope-restricted Markdown retrieval.
 - SSE streaming for long Codex answers.
-- Claude-style full-height chat workspace with a scoped sidebar, inline local login/register, and internal chat scrolling.
+- Desktop-prototype-based full-height chat workspace with a scoped sidebar, inline local login/register, and internal chat scrolling.
 - Local user sessions via `X-Bridge-Session`; asking and rating require a logged-in local user.
 - Five-star answer rating.
 - QA capture for answers rated at least 4 stars and above the configured complexity threshold.
