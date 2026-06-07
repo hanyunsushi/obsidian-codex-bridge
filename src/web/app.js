@@ -10,6 +10,7 @@ const state = {
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
   messages: [],
+  authMode: "login",
   pending2FA: null,
 };
 
@@ -48,15 +49,19 @@ const els = {
   token: document.getElementById("token"),
   reload: document.getElementById("reload"),
   authForm: document.getElementById("authForm"),
+  authTitle: document.getElementById("authTitle"),
   loginEmail: document.getElementById("loginEmail"),
+  login: document.getElementById("login"),
+  registerPanel: document.getElementById("registerPanel"),
   verifyCode: document.getElementById("verifyCode"),
   sendVerifyCode: document.getElementById("sendVerifyCode"),
   openSub2Register: document.getElementById("openSub2Register"),
+  showRegister: document.getElementById("showRegister"),
+  showLogin: document.getElementById("showLogin"),
   totpPanel: document.getElementById("totpPanel"),
   totpCode: document.getElementById("totpCode"),
   complete2FA: document.getElementById("complete2FA"),
   loginPassword: document.getElementById("loginPassword"),
-  register: document.getElementById("register"),
   logout: document.getElementById("logout"),
   sessionPanel: document.getElementById("sessionPanel"),
   userName: document.getElementById("userName"),
@@ -208,7 +213,7 @@ function setUser(user) {
     els.authForm.hidden = false;
     els.sessionPanel.hidden = true;
     state.pending2FA = null;
-    els.totpPanel.hidden = true;
+    setAuthMode("login");
     setUserText("未登录", "使用 Creeperxco 账号");
     els.authHint.textContent = "身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。";
     els.statusUser.textContent = "未登录";
@@ -444,24 +449,46 @@ function renderHistory() {
   }
 }
 
+function setAuthMode(mode) {
+  state.authMode = mode === "register" ? "register" : "login";
+  const isRegister = state.authMode === "register";
+  els.authTitle.textContent = isRegister ? "Creeperxco 注册" : "Creeperxco 登录";
+  els.login.textContent = isRegister ? "注册" : "登录";
+  els.loginPassword.autocomplete = isRegister ? "new-password" : "current-password";
+  els.registerPanel.hidden = !isRegister;
+  els.showRegister.hidden = isRegister;
+  els.showLogin.hidden = !isRegister;
+  els.totpPanel.hidden = true;
+  state.pending2FA = null;
+  if (!isRegister) els.verifyCode.value = "";
+  els.authHint.textContent = isRegister
+    ? "注册需要邮箱验证码；已有账号请返回登录。"
+    : "登录只需要 Creeperxco 邮箱和密码；注册验证码只在创建账号时使用。";
+}
+
 async function submitAuth(mode) {
   const email = els.loginEmail.value.trim();
   const password = els.loginPassword.value;
-  const verifyCode = els.verifyCode.value.trim();
+  const isRegister = mode === "register";
+  const verifyCode = isRegister ? els.verifyCode.value.trim() : "";
   if (!email || !password) {
     els.authHint.textContent = "请输入邮箱和密码。";
     return;
   }
-  if (mode === "register" && !verifyCode) {
+  if (isRegister && !verifyCode) {
     els.authHint.textContent = "请先输入邮箱验证码；如未收到，请在 Sub2 注册页完成。";
     return;
   }
-  const result = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
+  const result = await api(isRegister ? "/api/auth/register" : "/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password, verifyCode }),
   });
   if (result.requires_2fa) {
     state.pending2FA = result.tempToken;
+    state.authMode = "login";
+    els.registerPanel.hidden = true;
+    els.showRegister.hidden = false;
+    els.showLogin.hidden = true;
     els.totpPanel.hidden = false;
     els.authHint.textContent = "该 Sub2 账号需要二步验证，请输入动态码。";
     els.totpCode.focus();
@@ -478,6 +505,7 @@ function finishAuth(result) {
   els.totpCode.value = "";
   state.pending2FA = null;
   els.totpPanel.hidden = true;
+  setAuthMode("login");
   setUser(result.user);
   els.accountMenu.classList.remove("open");
 }
@@ -610,19 +638,14 @@ els.composerForm.addEventListener("submit", async (event) => {
 els.authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    await submitAuth("login");
+    await submitAuth(state.authMode);
   } catch (error) {
     els.authHint.textContent = error.message;
   }
 });
 
-els.register.addEventListener("click", async () => {
-  try {
-    await submitAuth("register");
-  } catch (error) {
-    els.authHint.textContent = error.message;
-  }
-});
+els.showRegister.addEventListener("click", () => setAuthMode("register"));
+els.showLogin.addEventListener("click", () => setAuthMode("login"));
 
 els.sendVerifyCode.addEventListener("click", async () => {
   try {

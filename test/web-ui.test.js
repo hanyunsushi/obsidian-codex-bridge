@@ -9,9 +9,15 @@ test("web UI exposes Sub2-backed auth controls instead of local account wording"
 
   assert.match(html, /Creeperxco 登录/);
   assert.match(html, /id="loginEmail"/);
+  assert.match(html, /id="registerPanel" hidden/);
   assert.match(html, /id="verifyCode"/);
   assert.match(html, /id="sendVerifyCode"/);
+  assert.match(html, /id="showRegister"/);
+  assert.match(html, /id="showLogin"[^>]*hidden/);
   assert.match(html, /id="openSub2Register"/);
+  assert.match(html, /id="totpPanel" hidden/);
+  assert.match(js, /authMode: "login"/);
+  assert.match(js, /setAuthMode/);
   assert.match(js, /\/api\/auth\/send-verify-code/);
   assert.match(js, /requires_2fa/);
   assert.doesNotMatch(html + js, /本地用户/);

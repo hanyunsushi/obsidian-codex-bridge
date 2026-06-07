@@ -1055,7 +1055,7 @@ export function stylesCss() {
 
     .bridge-auth-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 8px;
       margin-top: 10px;
     }
@@ -1084,6 +1084,19 @@ export function stylesCss() {
       box-shadow: inset 0 0 0 1px var(--ring);
     }
 
+    .bridge-auth-actions button[hidden],
+    .auth-switch-row button[hidden],
+    .bridge-field[hidden] {
+      display: none;
+    }
+
+    .auth-switch-row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
     .bridge-hint {
       margin: 8px 0 0;
       color: var(--stone);
@@ -1105,6 +1118,13 @@ export function stylesCss() {
     .bridge-link-btn:hover {
       background: rgba(184,95,61,.09);
       color: #8f442d;
+    }
+
+    .bridge-link-btn.compact {
+      width: auto;
+      padding: 0 10px;
+      min-height: 30px;
+      margin-top: 0;
     }
 
     .app-shell.sidebar-collapsed .brand-title,

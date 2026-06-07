@@ -133,7 +133,7 @@ export function indexHtml() {
               </div>
             </div>
             <form class="bridge-menu-section" id="authForm">
-              <div class="auth-title">Creeperxco 登录</div>
+              <div class="auth-title" id="authTitle">Creeperxco 登录</div>
               <div class="bridge-field">
                 <label for="loginEmail">邮箱</label>
                 <input id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com">
@@ -142,7 +142,7 @@ export function indexHtml() {
                 <label for="loginPassword">密码</label>
                 <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Creeperxco 账号密码">
               </div>
-              <div class="bridge-field verify-field">
+              <div class="bridge-field verify-field" id="registerPanel" hidden>
                 <label for="verifyCode">注册验证码</label>
                 <div class="inline-field">
                   <input id="verifyCode" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱验证码">
@@ -158,7 +158,10 @@ export function indexHtml() {
               </div>
               <div class="bridge-auth-actions">
                 <button id="login" type="submit">登录</button>
-                <button id="register" class="secondary" type="button">注册</button>
+              </div>
+              <div class="auth-switch-row">
+                <button id="showRegister" class="bridge-link-btn compact" type="button">创建账号</button>
+                <button id="showLogin" class="bridge-link-btn compact" type="button" hidden>返回登录</button>
               </div>
               <button id="openSub2Register" class="bridge-link-btn" type="button">打开 Creeperxco 注册页</button>
               <p class="bridge-hint" id="authHint">身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。</p>
