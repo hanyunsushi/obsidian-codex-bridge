@@ -90,7 +90,7 @@ export function indexHtml() {
         <div class="avatar" id="sidebarAvatar">你</div>
         <div class="user-meta">
           <strong><span id="userName">未登录</span></strong>
-          <span><span id="userTrust">请登录本地用户</span></span>
+          <span><span id="userTrust">使用 Creeperxco 账号</span></span>
         </div>
         <button class="icon-btn" id="accountBtn" aria-label="账号菜单" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
@@ -129,23 +129,39 @@ export function indexHtml() {
               <div class="avatar" id="accountAvatar">你</div>
               <div>
                 <strong id="accountName">未登录</strong>
-                <span id="accountTrust">请登录本地用户</span>
+                <span id="accountTrust">使用 Creeperxco 账号</span>
               </div>
             </div>
             <form class="bridge-menu-section" id="authForm">
+              <div class="auth-title">Creeperxco 登录</div>
               <div class="bridge-field">
-                <label for="loginName">用户名</label>
-                <input id="loginName" autocomplete="username" placeholder="例如 hinaw">
+                <label for="loginEmail">邮箱</label>
+                <input id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com">
               </div>
               <div class="bridge-field">
                 <label for="loginPassword">密码</label>
-                <input id="loginPassword" type="password" autocomplete="current-password" placeholder="本地账号密码">
+                <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Creeperxco 账号密码">
+              </div>
+              <div class="bridge-field verify-field">
+                <label for="verifyCode">注册验证码</label>
+                <div class="inline-field">
+                  <input id="verifyCode" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱验证码">
+                  <button id="sendVerifyCode" class="secondary inline-action" type="button">发送</button>
+                </div>
+              </div>
+              <div class="bridge-field" id="totpPanel" hidden>
+                <label for="totpCode">二步验证码</label>
+                <div class="inline-field">
+                  <input id="totpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位动态码">
+                  <button id="complete2FA" class="secondary inline-action" type="button">验证</button>
+                </div>
               </div>
               <div class="bridge-auth-actions">
                 <button id="login" type="submit">登录</button>
                 <button id="register" class="secondary" type="button">注册</button>
               </div>
-              <p class="bridge-hint" id="authHint">用于区分评分来源和计算用户置信度。</p>
+              <button id="openSub2Register" class="bridge-link-btn" type="button">打开 Creeperxco 注册页</button>
+              <p class="bridge-hint" id="authHint">身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。</p>
             </form>
             <div class="bridge-menu-section" id="sessionPanel" hidden>
               <button class="bridge-full-btn secondary" id="logout" type="button">退出登录</button>
@@ -187,7 +203,7 @@ export function indexHtml() {
 
         <div class="composer-wrap">
           <form class="composer" id="composerForm">
-            <textarea id="promptInput" rows="1" placeholder="请先登录或注册本地用户"></textarea>
+            <textarea id="promptInput" rows="1" placeholder="请先登录 Creeperxco 账号"></textarea>
             <div class="composer-bar">
               <div class="composer-left">
                 <button class="mini-pill" type="button" id="scopeFocusBtn">
@@ -210,7 +226,7 @@ export function indexHtml() {
               </div>
             </div>
           </form>
-          <div class="composer-note" id="composerNote">请先登录本地用户；回答会显示来源，高评分复杂回答会沉淀为 QA。</div>
+          <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂回答会沉淀为 QA。</div>
         </div>
       </section>
     </main>

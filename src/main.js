@@ -7,8 +7,9 @@ import { askWithCodexAgent } from "./core/codex-agent.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
+import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
-import { createUser, createUserSession, findUserBySession, loginUser, publicUser } from "./core/users.js";
+import { createSub2UserSession, deleteSession, findUserBySession, getSession, publicUser } from "./core/users.js";
 import { indexHtml } from "./web/index.js";
 import { stylesCss } from "./web/styles.js";
 import { appJs } from "./web/app.js";
@@ -95,8 +96,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/api/health") return this.sendJson(res, { ok: true, service: "obsidian-codex-bridge" });
       if (url.pathname.startsWith("/api/") && !this.authorize(req)) return this.sendJson(res, { error: "Unauthorized" }, 401);
       if (req.method === "GET" && url.pathname === "/api/auth/me") return this.handleAuthMe(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/send-verify-code") return await this.handleAuthSendVerifyCode(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/register") return await this.handleAuthRegister(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/login") return await this.handleAuthLogin(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/login/2fa") return await this.handleAuthLogin2FA(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/logout") return await this.handleAuthLogout(req, res);
       if (req.method === "GET" && url.pathname === "/api/settings") return this.sendJson(res, this.publicSettings());
       if (req.method === "PUT" && url.pathname === "/api/settings") return await this.handleSettings(req, res);
@@ -131,31 +134,74 @@ class ObsidianCodexBridgePlugin extends Plugin {
 
   async handleAuthRegister(req, res) {
     const body = await readJson(req);
-    const user = createUser(this.getState(), {
-      name: body.name,
+    const auth = await registerWithSub2({
+      baseUrl: this.getSettings().sub2.baseUrl,
+      email: body.email,
       password: body.password,
+      verifyCode: body.verifyCode,
+      turnstileToken: body.turnstileToken,
+      promoCode: body.promoCode,
+      invitationCode: body.invitationCode,
+      affCode: body.affCode,
     });
-    const sessionToken = createUserSession(this.getState(), user.id);
+    const result = createSub2UserSession(this.getState(), auth);
     await this.saveAll();
-    this.sendJson(res, { sessionToken, user: publicUser(user) }, 201);
+    this.sendJson(res, result, 201);
   }
 
   async handleAuthLogin(req, res) {
     const body = await readJson(req);
-    const result = loginUser(this.getState(), {
-      name: body.name,
+    const auth = await loginWithSub2({
+      baseUrl: this.getSettings().sub2.baseUrl,
+      email: body.email,
       password: body.password,
+      turnstileToken: body.turnstileToken,
     });
+    if (auth?.requires_2fa) {
+      return this.sendJson(res, {
+        requires_2fa: true,
+        tempToken: auth.temp_token,
+        userEmailMasked: auth.user_email_masked,
+      });
+    }
+    const result = createSub2UserSession(this.getState(), auth);
     await this.saveAll();
+    this.sendJson(res, result);
+  }
+
+  async handleAuthLogin2FA(req, res) {
+    const body = await readJson(req);
+    const auth = await login2FAWithSub2({
+      baseUrl: this.getSettings().sub2.baseUrl,
+      tempToken: body.tempToken,
+      totpCode: body.totpCode,
+    });
+    const result = createSub2UserSession(this.getState(), auth);
+    await this.saveAll();
+    this.sendJson(res, result);
+  }
+
+  async handleAuthSendVerifyCode(req, res) {
+    const body = await readJson(req);
+    const result = await sendVerifyCodeWithSub2({
+      baseUrl: this.getSettings().sub2.baseUrl,
+      email: body.email,
+      turnstileToken: body.turnstileToken,
+    });
     this.sendJson(res, result);
   }
 
   async handleAuthLogout(req, res) {
     const token = getSessionToken(req);
-    if (token && this.getState().sessions?.[token]) {
-      delete this.getState().sessions[token];
-      await this.saveAll();
+    const session = getSession(this.getState(), token);
+    if (session) {
+      await logoutWithSub2({
+        baseUrl: this.getSettings().sub2.baseUrl,
+        refreshToken: session.sub2?.refreshToken,
+      }).catch(() => null);
+      deleteSession(this.getState(), token);
     }
+    await this.saveAll();
     this.sendJson(res, { ok: true });
   }
 
@@ -356,6 +402,20 @@ class BridgeSettingTab extends PluginSettingTab {
       .setDesc("Bridge answers are delegated to this enabled Obsidian plugin via bridgeAsk().")
       .addText((text) => text.setValue(settings.agent.pluginId).onChange(async (value) => {
         await this.plugin.updateSettings({ ...settings, agent: { ...settings.agent, pluginId: value.trim() || "codex-ai-agent" } });
+      }));
+
+    new Setting(containerEl)
+      .setName("Sub2 API base URL")
+      .setDesc("Used for login, registration, and user identity. Include /api/v1 or leave it as the default local runtime.")
+      .addText((text) => text.setValue(settings.sub2.baseUrl).onChange(async (value) => {
+        await this.plugin.updateSettings({ ...settings, sub2: { ...settings.sub2, baseUrl: value.trim() || "http://127.0.0.1:8080/api/v1" } });
+      }));
+
+    new Setting(containerEl)
+      .setName("Sub2 frontend URL")
+      .setDesc("Used by the web UI for the external registration/login shortcut.")
+      .addText((text) => text.setValue(settings.sub2.frontendUrl).onChange(async (value) => {
+        await this.plugin.updateSettings({ ...settings, sub2: { ...settings.sub2, frontendUrl: value.trim() || "http://127.0.0.1:8080" } });
       }));
 
     new Setting(containerEl)

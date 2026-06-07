@@ -10,6 +10,7 @@ const state = {
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
   messages: [],
+  pending2FA: null,
 };
 
 const els = {
@@ -47,7 +48,13 @@ const els = {
   token: document.getElementById("token"),
   reload: document.getElementById("reload"),
   authForm: document.getElementById("authForm"),
-  loginName: document.getElementById("loginName"),
+  loginEmail: document.getElementById("loginEmail"),
+  verifyCode: document.getElementById("verifyCode"),
+  sendVerifyCode: document.getElementById("sendVerifyCode"),
+  openSub2Register: document.getElementById("openSub2Register"),
+  totpPanel: document.getElementById("totpPanel"),
+  totpCode: document.getElementById("totpCode"),
+  complete2FA: document.getElementById("complete2FA"),
   loginPassword: document.getElementById("loginPassword"),
   register: document.getElementById("register"),
   logout: document.getElementById("logout"),
@@ -200,8 +207,10 @@ function setUser(user) {
   if (!state.user) {
     els.authForm.hidden = false;
     els.sessionPanel.hidden = true;
-    setUserText("未登录", "请登录本地用户");
-    els.authHint.textContent = "用于区分评分来源和计算用户置信度。";
+    state.pending2FA = null;
+    els.totpPanel.hidden = true;
+    setUserText("未登录", "使用 Creeperxco 账号");
+    els.authHint.textContent = "身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。";
     els.statusUser.textContent = "未登录";
     updateSendState();
     return;
@@ -217,7 +226,7 @@ function setUser(user) {
 }
 
 function setUserText(name, detail) {
-  const avatarText = initials(name);
+  const avatarText = name === "未登录" ? "你" : initials(name);
   els.userName.textContent = name;
   els.userTrust.textContent = detail;
   els.accountName.textContent = name;
@@ -229,10 +238,10 @@ function setUserText(name, detail) {
 function updateSendState() {
   const hasText = els.promptInput.value.trim().length > 0;
   els.sendBtn.disabled = !state.user || !hasText;
-  els.promptInput.placeholder = state.user ? "向 Obsidian Codex 提问..." : "请先登录或注册本地用户";
+  els.promptInput.placeholder = state.user ? "向 Obsidian Codex 提问..." : "请先登录 Creeperxco 账号";
   els.composerNote.textContent = state.user
     ? "回答会显示来源；4 星以上且复杂度达标的回答会写入当前范围 QA。"
-    : "请先登录本地用户；用户身份用于评分可信度和 QA 沉淀。";
+    : "请先登录 Creeperxco 账号；身份用于评分可信度和 QA 沉淀。";
 }
 
 function resizeComposer() {
@@ -356,7 +365,7 @@ function parseSse(buffer, onEvent) {
 }
 
 async function ask(question) {
-  if (!state.user) throw new Error("请先登录或注册本地用户。");
+  if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
   addMessage("user", question, "user");
   addHistory(question);
   const assistant = createTypingMessage();
@@ -436,21 +445,82 @@ function renderHistory() {
 }
 
 async function submitAuth(mode) {
-  const name = els.loginName.value.trim();
+  const email = els.loginEmail.value.trim();
   const password = els.loginPassword.value;
-  if (!name || !password) {
-    els.authHint.textContent = "请输入用户名和密码。";
+  const verifyCode = els.verifyCode.value.trim();
+  if (!email || !password) {
+    els.authHint.textContent = "请输入邮箱和密码。";
+    return;
+  }
+  if (mode === "register" && !verifyCode) {
+    els.authHint.textContent = "请先输入邮箱验证码；如未收到，请在 Sub2 注册页完成。";
     return;
   }
   const result = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ name, password }),
+    body: JSON.stringify({ email, password, verifyCode }),
   });
+  if (result.requires_2fa) {
+    state.pending2FA = result.tempToken;
+    els.totpPanel.hidden = false;
+    els.authHint.textContent = "该 Sub2 账号需要二步验证，请输入动态码。";
+    els.totpCode.focus();
+    return;
+  }
+  finishAuth(result);
+}
+
+function finishAuth(result) {
   state.sessionToken = result.sessionToken;
   localStorage.setItem(storage.session, state.sessionToken);
   els.loginPassword.value = "";
+  els.verifyCode.value = "";
+  els.totpCode.value = "";
+  state.pending2FA = null;
+  els.totpPanel.hidden = true;
   setUser(result.user);
   els.accountMenu.classList.remove("open");
+}
+
+async function sendVerifyCode() {
+  const email = els.loginEmail.value.trim();
+  if (!email) {
+    els.authHint.textContent = "请先输入邮箱。";
+    return;
+  }
+  els.sendVerifyCode.disabled = true;
+  const old = els.sendVerifyCode.textContent;
+  els.sendVerifyCode.textContent = "发送中";
+  try {
+    const result = await api("/api/auth/send-verify-code", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+    els.authHint.textContent = result.countdown
+      ? "验证码已发送，请检查邮箱。" + result.countdown + " 秒后可重发。"
+      : (result.message || "验证码已发送，请检查邮箱。");
+  } finally {
+    els.sendVerifyCode.disabled = false;
+    els.sendVerifyCode.textContent = old;
+  }
+}
+
+async function complete2FA() {
+  const totpCode = els.totpCode.value.trim();
+  if (!state.pending2FA || !totpCode) {
+    els.authHint.textContent = "请输入二步验证码。";
+    return;
+  }
+  const result = await api("/api/auth/login/2fa", {
+    method: "POST",
+    body: JSON.stringify({ tempToken: state.pending2FA, totpCode }),
+  });
+  finishAuth(result);
+}
+
+function openSub2Register() {
+  const base = String(state.settings?.sub2?.frontendUrl || "http://127.0.0.1:8080").replace(/\\/+$/, "");
+  window.open(base + "/register", "_blank", "noopener,noreferrer");
 }
 
 function showInlineError(message) {
@@ -553,6 +623,24 @@ els.register.addEventListener("click", async () => {
     els.authHint.textContent = error.message;
   }
 });
+
+els.sendVerifyCode.addEventListener("click", async () => {
+  try {
+    await sendVerifyCode();
+  } catch (error) {
+    els.authHint.textContent = error.message;
+  }
+});
+
+els.complete2FA.addEventListener("click", async () => {
+  try {
+    await complete2FA();
+  } catch (error) {
+    els.authHint.textContent = error.message;
+  }
+});
+
+els.openSub2Register.addEventListener("click", openSub2Register);
 
 els.logout.addEventListener("click", async () => {
   try {

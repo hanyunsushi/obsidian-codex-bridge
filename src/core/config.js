@@ -9,6 +9,10 @@ export const DEFAULT_SETTINGS = {
   agent: {
     pluginId: "codex-ai-agent",
   },
+  sub2: {
+    baseUrl: "http://127.0.0.1:8080/api/v1",
+    frontendUrl: "http://127.0.0.1:8080",
+  },
   retrieval: {
     maxFiles: 8,
     maxCharsPerFile: 5000,
@@ -60,6 +64,7 @@ export function mergeSettings(overrides = {}) {
     ...activeOverrides,
     server: { ...DEFAULT_SETTINGS.server, ...(activeOverrides.server || {}) },
     agent: { ...DEFAULT_SETTINGS.agent, ...(activeOverrides.agent || {}) },
+    sub2: { ...DEFAULT_SETTINGS.sub2, ...(activeOverrides.sub2 || {}) },
     retrieval: { ...DEFAULT_SETTINGS.retrieval, ...(activeOverrides.retrieval || {}) },
     qa: { ...DEFAULT_SETTINGS.qa, ...(activeOverrides.qa || {}) },
     trust: { ...DEFAULT_SETTINGS.trust, ...(activeOverrides.trust || {}) },
