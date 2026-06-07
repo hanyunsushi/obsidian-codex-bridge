@@ -9,6 +9,8 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local web UI and API at `http://127.0.0.1:43110`.
 - Scope-restricted Markdown retrieval.
 - SSE streaming for long Codex answers.
+- Claude-style full-height chat workspace with a scoped sidebar, inline local login/register, and internal chat scrolling.
+- Local user sessions via `X-Bridge-Session`; asking and rating require a logged-in local user.
 - Five-star answer rating.
 - QA capture for answers rated at least 4 stars and above the configured complexity threshold.
 - QA Markdown rotation at 4 MB per file.
@@ -73,6 +75,10 @@ Restart Obsidian or disable/enable the plugin after installing a new build.
 
 ```text
 GET  /api/health
+GET  /api/auth/me
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
 GET  /api/settings
 GET  /api/state
 POST /api/ask/stream
@@ -85,6 +91,14 @@ If a server token is configured in Obsidian settings, API calls must include:
 Authorization: Bearer <token>
 ```
 
+Logged-in web users are tracked separately with:
+
+```text
+X-Bridge-Session: <local-session-token>
+```
+
+The API token protects the local service; the user session identifies who asked or rated an answer. This keeps trust scoring meaningful instead of relying on an editable username field.
+
 ## Safety
 
 - The server binds to `127.0.0.1` by default.
@@ -93,3 +107,4 @@ Authorization: Bearer <token>
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
 - QA write-back is done by the plugin itself after user rating, inside the selected scope only.
+- Local account passwords are stored in plugin data as salted `pbkdf2_sha256` hashes.

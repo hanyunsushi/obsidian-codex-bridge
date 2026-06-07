@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS = {
 export function createDefaultState() {
   return {
     users: {},
+    sessions: {},
     messages: {},
     qaRecords: {},
   };
@@ -73,6 +74,7 @@ export function mergePluginData(data = {}) {
       ...createDefaultState(),
       ...(data.state || {}),
       users: { ...(data.state?.users || {}) },
+      sessions: { ...(data.state?.sessions || {}) },
       messages: { ...(data.state?.messages || {}) },
       qaRecords: { ...(data.state?.qaRecords || {}) },
     },

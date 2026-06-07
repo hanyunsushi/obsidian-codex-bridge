@@ -8,6 +8,7 @@ import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
+import { createUser, createUserSession, findUserBySession, loginUser, publicUser } from "./core/users.js";
 import { indexHtml } from "./web/index.js";
 import { stylesCss } from "./web/styles.js";
 import { appJs } from "./web/app.js";
@@ -93,11 +94,15 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/app.js") return this.sendText(res, appJs(), "application/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/health") return this.sendJson(res, { ok: true, service: "obsidian-codex-bridge" });
       if (url.pathname.startsWith("/api/") && !this.authorize(req)) return this.sendJson(res, { error: "Unauthorized" }, 401);
+      if (req.method === "GET" && url.pathname === "/api/auth/me") return this.handleAuthMe(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/register") return await this.handleAuthRegister(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/login") return await this.handleAuthLogin(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/logout") return await this.handleAuthLogout(req, res);
       if (req.method === "GET" && url.pathname === "/api/settings") return this.sendJson(res, this.publicSettings());
-      if (req.method === "PUT" && url.pathname === "/api/settings") return this.handleSettings(req, res);
+      if (req.method === "PUT" && url.pathname === "/api/settings") return await this.handleSettings(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
-      if (req.method === "POST" && url.pathname === "/api/ask/stream") return this.handleAskStream(req, res);
-      if (req.method === "POST" && url.pathname === "/api/rate") return this.handleRate(req, res);
+      if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
+      if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       return this.sendJson(res, { error: "Not found" }, 404);
     } catch (error) {
       this.sendJson(res, { error: error.message || "Internal error" }, error.status || 500);
@@ -108,6 +113,50 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const token = this.getSettings().server.token;
     if (!token) return true;
     return req.headers.authorization === `Bearer ${token}`;
+  }
+
+  getRequestUser(req) {
+    return findUserBySession(this.getState(), getSessionToken(req));
+  }
+
+  requireRequestUser(req) {
+    const user = this.getRequestUser(req);
+    if (!user) throw Object.assign(new Error("Login required."), { status: 401 });
+    return user;
+  }
+
+  async handleAuthMe(req, res) {
+    this.sendJson(res, { user: publicUser(this.getRequestUser(req)) });
+  }
+
+  async handleAuthRegister(req, res) {
+    const body = await readJson(req);
+    const user = createUser(this.getState(), {
+      name: body.name,
+      password: body.password,
+    });
+    const sessionToken = createUserSession(this.getState(), user.id);
+    await this.saveAll();
+    this.sendJson(res, { sessionToken, user: publicUser(user) }, 201);
+  }
+
+  async handleAuthLogin(req, res) {
+    const body = await readJson(req);
+    const result = loginUser(this.getState(), {
+      name: body.name,
+      password: body.password,
+    });
+    await this.saveAll();
+    this.sendJson(res, result);
+  }
+
+  async handleAuthLogout(req, res) {
+    const token = getSessionToken(req);
+    if (token && this.getState().sessions?.[token]) {
+      delete this.getState().sessions[token];
+      await this.saveAll();
+    }
+    this.sendJson(res, { ok: true });
   }
 
   async handleSettings(req, res) {
@@ -123,7 +172,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const settings = this.getSettings();
     const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
     const question = String(body.question || "").trim();
-    const userId = String(body.userId || "anonymous").trim() || "anonymous";
+    const user = this.requireRequestUser(req);
+    const userId = user.id;
     if (!question) throw Object.assign(new Error("Question is required"), { status: 400 });
 
     res.writeHead(200, {
@@ -179,7 +229,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
       throw Object.assign(new Error("Stars must be an integer from 1 to 5"), { status: 400 });
     }
 
-    const userId = String(body.userId || message.userId || "anonymous").trim() || "anonymous";
+    const requestUser = this.requireRequestUser(req);
+    const userId = requestUser.id;
     const currentAverage = message.averageRating ?? stars;
     const user = recordUserRating(state, { userId, stars, comparisonAverage: currentAverage }, settings);
     const rating = {
@@ -215,7 +266,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     }
 
     await this.saveAll();
-    this.sendJson(res, { message, user });
+    this.sendJson(res, { message, user: publicUser(user) });
   }
 
   buildMessage({ userId, scope, question, result, startedAt }) {
@@ -248,7 +299,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
   publicState() {
     const state = this.getState();
     return {
-      users: state.users,
+      users: Object.fromEntries(Object.entries(state.users).map(([id, user]) => [id, publicUser(user)])),
       qaRecords: Object.values(state.qaRecords).map(summaryRecord),
       messages: Object.values(state.messages).slice(-50).map(summaryRecord),
     };
@@ -372,6 +423,10 @@ function writeSse(res, event, data) {
   if (res.writableEnded || res.destroyed) return;
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+function getSessionToken(req) {
+  return String(req.headers["x-bridge-session"] || "").trim();
 }
 
 function readJson(req) {
