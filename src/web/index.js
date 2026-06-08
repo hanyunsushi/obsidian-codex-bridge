@@ -20,13 +20,13 @@ export function indexHtml() {
           <div class="brand-mark">OC</div>
           <div class="brand-title">Obsidian Codex</div>
         </div>
-        <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="折叠侧边栏" type="button">
+        <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="折叠侧边栏" title="折叠侧边栏" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6 3 12l6 6M4 12h17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
 
       <div class="sidebar-main">
-        <button class="new-chat" id="newChatBtn" type="button">
+        <button class="new-chat" id="newChatBtn" title="新建问答" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span class="new-chat-label">新建问答</span>
         </button>
@@ -39,21 +39,17 @@ export function indexHtml() {
         </div>
 
         <nav class="sidebar-nav" aria-label="主导航">
-          <button class="nav-item active" data-view="chat" type="button">
+          <button class="nav-item active" data-view="chat" title="聊天" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.8A2.8 2.8 0 0 1 6.8 3h10.4A2.8 2.8 0 0 1 20 5.8v7.4a2.8 2.8 0 0 1-2.8 2.8H9l-5 4v-14Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
             <span class="nav-text">聊天</span>
           </button>
-          <button class="nav-item" data-view="scope" type="button">
+          <button class="nav-item" data-view="scope" title="知识范围" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
             <span class="nav-text">知识范围</span>
           </button>
-          <button class="nav-item" data-view="qa" type="button">
+          <button class="nav-item" data-view="qa" title="QA 沉淀" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">QA 沉淀</span>
-          </button>
-          <button class="nav-item" data-view="account" type="button">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-            <span class="nav-text">用户</span>
           </button>
         </nav>
 
@@ -86,15 +82,15 @@ export function indexHtml() {
         </div>
       </div>
 
-      <div class="sidebar-footer">
-        <div class="avatar" id="sidebarAvatar">你</div>
+      <div class="sidebar-footer" id="sidebarFooter" data-account-entry>
+        <button class="avatar avatar-btn" id="accountBtn" aria-label="账号菜单" title="账号菜单" type="button">你</button>
         <div class="user-meta">
           <strong><span id="userName">未登录</span></strong>
           <span><span id="userTrust">使用 Creeperxco 账号</span></span>
         </div>
-        <button class="icon-btn" id="accountBtn" aria-label="账号菜单" type="button">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-        </button>
+        <span class="account-chev" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
       </div>
     </aside>
 
@@ -120,56 +116,6 @@ export function indexHtml() {
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 12h8M12 8l4 4-4 4M5 4h14v16H5z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>复制链接</span>
           </button>
-          <button class="icon-btn" id="settingsBtn" aria-label="用户登录" type="button">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-          </button>
-
-          <div class="account-menu" id="accountMenu">
-            <div class="account-head">
-              <div class="avatar" id="accountAvatar">你</div>
-              <div>
-                <strong id="accountName">未登录</strong>
-                <span id="accountTrust">使用 Creeperxco 账号</span>
-              </div>
-            </div>
-            <form class="bridge-menu-section" id="authForm">
-              <div class="auth-title" id="authTitle">Creeperxco 登录</div>
-              <div class="bridge-field">
-                <label for="loginEmail">邮箱</label>
-                <input id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com">
-              </div>
-              <div class="bridge-field">
-                <label for="loginPassword">密码</label>
-                <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Creeperxco 账号密码">
-              </div>
-              <div class="bridge-field verify-field" id="registerPanel" hidden>
-                <label for="verifyCode">注册验证码</label>
-                <div class="inline-field">
-                  <input id="verifyCode" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱验证码">
-                  <button id="sendVerifyCode" class="secondary inline-action" type="button">发送</button>
-                </div>
-              </div>
-              <div class="bridge-field" id="totpPanel" hidden>
-                <label for="totpCode">二步验证码</label>
-                <div class="inline-field">
-                  <input id="totpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位动态码">
-                  <button id="complete2FA" class="secondary inline-action" type="button">验证</button>
-                </div>
-              </div>
-              <div class="bridge-auth-actions">
-                <button id="login" type="submit">登录</button>
-              </div>
-              <div class="auth-switch-row">
-                <button id="showRegister" class="bridge-link-btn compact" type="button">创建账号</button>
-                <button id="showLogin" class="bridge-link-btn compact" type="button" hidden>返回登录</button>
-              </div>
-              <button id="openSub2Register" class="bridge-link-btn" type="button">打开 Creeperxco 注册页</button>
-              <p class="bridge-hint" id="authHint">身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。</p>
-            </form>
-            <div class="bridge-menu-section" id="sessionPanel" hidden>
-              <button class="bridge-full-btn secondary" id="logout" type="button">退出登录</button>
-            </div>
-          </div>
         </div>
       </header>
 
@@ -233,6 +179,53 @@ export function indexHtml() {
         </div>
       </section>
     </main>
+  </div>
+
+  <div class="account-menu" id="accountMenu">
+    <div class="account-head">
+      <div class="avatar" id="accountAvatar">你</div>
+      <div>
+        <strong id="accountName">未登录</strong>
+        <span id="accountTrust">使用 Creeperxco 账号</span>
+      </div>
+    </div>
+    <form class="bridge-menu-section" id="authForm">
+      <div class="auth-title" id="authTitle">Creeperxco 登录</div>
+      <div class="bridge-field">
+        <label for="loginEmail">邮箱</label>
+        <input id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com">
+      </div>
+      <div class="bridge-field">
+        <label for="loginPassword">密码</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Creeperxco 账号密码">
+      </div>
+      <div class="bridge-field verify-field" id="registerPanel" hidden>
+        <label for="verifyCode">注册验证码</label>
+        <div class="inline-field">
+          <input id="verifyCode" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱验证码">
+          <button id="sendVerifyCode" class="secondary inline-action" type="button">发送</button>
+        </div>
+      </div>
+      <div class="bridge-field" id="totpPanel" hidden>
+        <label for="totpCode">二步验证码</label>
+        <div class="inline-field">
+          <input id="totpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位动态码">
+          <button id="complete2FA" class="secondary inline-action" type="button">验证</button>
+        </div>
+      </div>
+      <div class="bridge-auth-actions">
+        <button id="login" type="submit">登录</button>
+      </div>
+      <div class="auth-switch-row">
+        <button id="showRegister" class="bridge-link-btn compact" type="button">创建账号</button>
+        <button id="showLogin" class="bridge-link-btn compact" type="button" hidden>返回登录</button>
+      </div>
+      <button id="openSub2Register" class="bridge-link-btn" type="button">打开 Creeperxco 注册页</button>
+      <p class="bridge-hint" id="authHint">身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。</p>
+    </form>
+    <div class="bridge-menu-section" id="sessionPanel" hidden>
+      <button class="bridge-full-btn secondary" id="logout" type="button">退出登录</button>
+    </div>
   </div>
 
   <script src="/app.js"></script>

@@ -25,7 +25,7 @@ const els = {
   modelMenu: document.getElementById("modelMenu"),
   currentModel: document.getElementById("currentModel"),
   accountBtn: document.getElementById("accountBtn"),
-  settingsBtn: document.getElementById("settingsBtn"),
+  sidebarFooter: document.getElementById("sidebarFooter"),
   accountMenu: document.getElementById("accountMenu"),
   promptInput: document.getElementById("promptInput"),
   sendBtn: document.getElementById("sendBtn"),
@@ -66,7 +66,7 @@ const els = {
   sessionPanel: document.getElementById("sessionPanel"),
   userName: document.getElementById("userName"),
   userTrust: document.getElementById("userTrust"),
-  sidebarAvatar: document.getElementById("sidebarAvatar"),
+  sidebarAvatar: document.getElementById("accountBtn"),
   accountAvatar: document.getElementById("accountAvatar"),
   accountName: document.getElementById("accountName"),
   accountTrust: document.getElementById("accountTrust"),
@@ -134,6 +134,13 @@ function setStatus(text, kind = "") {
   els.currentModel.className = "model-name" + (kind ? " bridge-" + kind : "");
   els.serviceStatus.textContent = text;
   els.serviceStatus.className = kind ? "bridge-" + kind : "";
+}
+
+function updateCollapseLabel() {
+  const collapsed = els.appShell.classList.contains("sidebar-collapsed");
+  const label = collapsed ? "展开侧边栏" : "折叠侧边栏";
+  els.collapseBtn.setAttribute("aria-label", label);
+  els.collapseBtn.title = label;
 }
 
 async function loadSettings() {
@@ -238,6 +245,24 @@ function setUserText(name, detail) {
   els.accountTrust.textContent = detail;
   els.sidebarAvatar.textContent = avatarText;
   els.accountAvatar.textContent = avatarText;
+}
+
+function positionAccountMenu() {
+  const anchor = els.sidebarFooter.getBoundingClientRect();
+  const menu = els.accountMenu;
+  const width = 320;
+  const gap = 10;
+  const viewportPadding = 12;
+  const collapsed = els.appShell.classList.contains("sidebar-collapsed");
+  const preferRight = anchor.right + gap + width <= window.innerWidth - viewportPadding;
+  const left = collapsed && preferRight
+    ? anchor.right + gap
+    : Math.min(Math.max(anchor.left, viewportPadding), window.innerWidth - width - viewportPadding);
+  const bottom = Math.max(window.innerHeight - anchor.bottom, viewportPadding);
+  menu.style.left = left + "px";
+  menu.style.right = "auto";
+  menu.style.bottom = bottom + "px";
+  menu.style.top = "auto";
 }
 
 function updateSendState() {
@@ -590,7 +615,11 @@ function formatTrust(value) {
   return Math.round(number * 100) + "%";
 }
 
-els.collapseBtn.addEventListener("click", () => els.appShell.classList.toggle("sidebar-collapsed"));
+els.collapseBtn.addEventListener("click", () => {
+  els.appShell.classList.toggle("sidebar-collapsed");
+  updateCollapseLabel();
+  if (els.accountMenu.classList.contains("open")) positionAccountMenu();
+});
 els.openDrawerBtn.addEventListener("click", openDrawer);
 els.closeDrawerBtn.addEventListener("click", closeDrawer);
 els.scrim.addEventListener("click", closeDrawer);
@@ -606,13 +635,20 @@ function toggleAccount(event) {
   event.stopPropagation();
   els.accountMenu.classList.toggle("open");
   els.modelMenu.classList.remove("open");
+  if (els.accountMenu.classList.contains("open")) positionAccountMenu();
 }
 
 els.accountBtn.addEventListener("click", toggleAccount);
-els.settingsBtn.addEventListener("click", toggleAccount);
+els.sidebarFooter.addEventListener("click", (event) => {
+  if (event.target.closest("button")) return;
+  toggleAccount(event);
+});
 els.accountMenu.addEventListener("click", (event) => event.stopPropagation());
 els.modelMenu.addEventListener("click", (event) => event.stopPropagation());
 document.addEventListener("click", closeMenus);
+window.addEventListener("resize", () => {
+  if (els.accountMenu.classList.contains("open")) positionAccountMenu();
+});
 
 els.promptInput.addEventListener("input", () => {
   resizeComposer();
@@ -727,8 +763,6 @@ document.querySelectorAll(".nav-item").forEach((item) => {
     } else if (view === "qa") {
       await loadPublicState();
       showSystemMessage("当前已沉淀 QA：" + els.qaCount.textContent + "。");
-    } else if (view === "account") {
-      els.accountMenu.classList.add("open");
     }
   });
 });
@@ -755,6 +789,7 @@ document.addEventListener("keydown", (event) => {
     bindPromptCards();
     renderHistory();
     resizeComposer();
+    updateCollapseLabel();
     updateSendState();
   } catch (error) {
     showInlineError(error.message);

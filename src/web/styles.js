@@ -93,7 +93,7 @@ export function stylesCss() {
     .sidebar-top {
       height: 64px;
       display: grid;
-      grid-template-columns: 42px minmax(0, 1fr) 42px;
+      grid-template-columns: minmax(0, 1fr) 42px;
       align-items: center;
       gap: 8px;
       padding: 10px 12px;
@@ -360,6 +360,13 @@ export function stylesCss() {
       padding: 10px 12px;
       border-top: 1px solid var(--border-soft);
       flex: 0 0 auto;
+      position: relative;
+      cursor: pointer;
+      transition: background .16s ease;
+    }
+
+    .sidebar-footer:hover {
+      background: rgba(241,236,226,.72);
     }
 
     .avatar {
@@ -371,6 +378,31 @@ export function stylesCss() {
       display: grid;
       place-items: center;
       font-size: 18px;
+    }
+
+    .avatar-btn {
+      border: 0;
+      cursor: pointer;
+      transition: transform .12s ease, box-shadow .16s ease;
+    }
+
+    .avatar-btn:hover {
+      box-shadow: 0 0 0 1px rgba(20,20,19,.18), rgba(20,20,19,.08) 0 8px 20px;
+    }
+
+    .account-chev {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      color: var(--stone);
+      display: grid;
+      place-items: center;
+      transition: background .16s ease, color .16s ease;
+    }
+
+    .sidebar-footer:hover .account-chev {
+      background: var(--sand-2);
+      color: var(--near-black);
     }
 
     .user-meta {
@@ -465,11 +497,22 @@ export function stylesCss() {
       font-size: 12px;
     }
 
-    .model-menu,
-    .account-menu {
+    .model-menu {
       position: absolute;
       top: calc(100% + 8px);
       width: 300px;
+      border-radius: 18px;
+      background: rgba(251,250,246,.98);
+      border: 1px solid var(--border);
+      box-shadow: rgba(20,20,19,.12) 0 18px 60px;
+      display: none;
+      overflow: hidden;
+      z-index: 80;
+    }
+
+    .account-menu {
+      position: fixed;
+      width: 320px;
       border-radius: 18px;
       background: rgba(251,250,246,.98);
       border: 1px solid var(--border);
@@ -565,11 +608,6 @@ export function stylesCss() {
     .pill-btn:hover {
       transform: translateY(-1px);
       background: #eeece4;
-    }
-
-    .account-menu {
-      right: 0;
-      width: 320px;
     }
 
     .account-head {
@@ -1144,19 +1182,41 @@ export function stylesCss() {
       padding-inline: 10px;
     }
 
-    .app-shell.sidebar-collapsed .sidebar-top .brand,
-    .app-shell.sidebar-collapsed .sidebar-top .collapse-btn {
+    .app-shell.sidebar-collapsed .sidebar-top .brand {
       display: none;
+    }
+
+    .app-shell.sidebar-collapsed .sidebar-top .collapse-btn {
+      display: inline-grid;
     }
 
     .app-shell.sidebar-collapsed .sidebar-main {
       padding-inline: 10px;
+      overflow: hidden;
     }
 
     .app-shell.sidebar-collapsed .new-chat,
     .app-shell.sidebar-collapsed .nav-item {
       justify-content: center;
       padding-inline: 0;
+      width: 42px;
+      min-height: 42px;
+    }
+
+    .app-shell.sidebar-collapsed .sidebar-nav {
+      justify-items: center;
+    }
+
+    .app-shell.sidebar-collapsed .sidebar-footer {
+      grid-template-columns: 38px;
+      justify-content: center;
+      min-height: 62px;
+      padding-inline: 10px;
+      cursor: default;
+    }
+
+    .app-shell.sidebar-collapsed .account-chev {
+      display: none;
     }
 
     .scrim {
@@ -1233,20 +1293,40 @@ export function stylesCss() {
       }
 
       .app-shell.sidebar-collapsed .sidebar-top {
-        grid-template-columns: 42px minmax(0, 1fr) 42px;
+        grid-template-columns: minmax(0, 1fr) 42px;
         justify-content: initial;
         padding: 10px 12px;
       }
 
-      .app-shell.sidebar-collapsed .sidebar-top .brand,
-      .app-shell.sidebar-collapsed .sidebar-top .collapse-btn {
+      .app-shell.sidebar-collapsed .sidebar-top .brand {
         display: flex;
+      }
+
+      .app-shell.sidebar-collapsed .sidebar-top .collapse-btn {
+        display: none;
       }
 
       .app-shell.sidebar-collapsed .new-chat,
       .app-shell.sidebar-collapsed .nav-item {
         justify-content: flex-start;
         padding-inline: 11px;
+        width: 100%;
+      }
+
+      .app-shell.sidebar-collapsed .sidebar-main {
+        overflow: auto;
+      }
+
+      .app-shell.sidebar-collapsed .sidebar-footer {
+        grid-template-columns: 38px minmax(0, 1fr) 38px;
+        justify-content: initial;
+        min-height: 68px;
+        padding: 10px 12px;
+        cursor: pointer;
+      }
+
+      .app-shell.sidebar-collapsed .account-chev {
+        display: grid;
       }
 
       .mobile-menu-btn,
