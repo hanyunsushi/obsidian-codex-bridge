@@ -35,7 +35,7 @@ export function indexHtml() {
           <span class="search-icon">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m21 21-4.35-4.35M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </span>
-          <input id="historySearch" type="search" placeholder="搜索本次问答">
+          <input id="historySearch" type="search" placeholder="搜索历史问答">
         </div>
 
         <nav class="sidebar-nav" aria-label="主导航">
@@ -57,7 +57,7 @@ export function indexHtml() {
           </button>
         </nav>
 
-        <div class="sidebar-section-title">本次问答</div>
+        <div class="sidebar-section-title">历史问答</div>
         <div class="history" id="historyList">
           <div class="history-empty">暂无记录。登录后发送的问题会显示在这里。</div>
         </div>

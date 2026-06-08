@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultState, mergePluginData, mergeSettings } from "../src/core/config.js";
+import { listUserMessages } from "../src/core/history.js";
 import {
   assertUserCanAccessScope,
   getUserAllowedScopeIds,
@@ -56,4 +57,20 @@ test("admin user list exposes public users with allowed scope ids", () => {
     ["sub2_1", true, ["xinsha", "personal"]],
     ["sub2_2", false, ["xinsha"]],
   ]);
+});
+
+test("user message history only returns the current user's accessible messages", () => {
+  const settings = mergeSettings();
+  const state = createDefaultState();
+  const user = { id: "sub2_2", provider: "sub2", loginName: "user@local", role: "user" };
+  state.users[user.id] = user;
+  state.users.sub2_3 = { id: "sub2_3", provider: "sub2", loginName: "other@local", role: "user" };
+  state.messages.m1 = { id: "m1", userId: user.id, scopeId: "xinsha", question: "新沙问题", createdAt: "2026-06-08T09:00:00.000Z" };
+  state.messages.m2 = { id: "m2", userId: "sub2_3", scopeId: "xinsha", question: "别人的问题", createdAt: "2026-06-08T10:00:00.000Z" };
+  state.messages.m3 = { id: "m3", userId: user.id, scopeId: "personal", question: "个人问题", createdAt: "2026-06-08T11:00:00.000Z" };
+  setUserAllowedScopeIds({ state, userId: user.id, scopeIds: ["xinsha"], settings });
+
+  const messages = listUserMessages({ state, settings, user });
+
+  assert.deepEqual(messages.map((message) => message.id), ["m1"]);
 });

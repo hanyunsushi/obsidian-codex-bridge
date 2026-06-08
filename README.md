@@ -11,6 +11,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - SSE streaming for long Codex answers.
 - Desktop-prototype-based full-height chat workspace with a scoped sidebar, Sub2/Creeperxco-backed login/register, account management, and internal chat scrolling.
 - Local bridge sessions via `X-Bridge-Session`; asking and rating require a logged-in Sub2/Creeperxco user.
+- Persistent per-user chat history in the sidebar, filtered by the logged-in user and their allowed scopes.
 - Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
 - Five-star answer rating.
 - User-confirmed QA capture whenever retrieval finds no direct knowledge-base source.
@@ -84,6 +85,7 @@ POST /api/auth/login/2fa
 POST /api/auth/logout
 GET  /api/settings
 GET  /api/state
+GET  /api/history
 GET  /api/admin/users
 PUT  /api/admin/users/:id/permissions
 POST /api/ask/stream
@@ -106,6 +108,8 @@ X-Bridge-Session: <local-session-token>
 The API token protects the local service; the user session identifies which Sub2 user asked or rated an answer. This keeps trust scoring meaningful instead of relying on an editable username field.
 
 Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `owner`. Admin users always have access to every configured scope. Ordinary users keep full access until an admin saves an explicit scope list for them; after that, asking and QA write-back are restricted to the saved scopes.
+
+`GET /api/history` requires a logged-in bridge session and returns only messages owned by the current Sub2 user, further filtered by the user's current scope permissions. The public `/api/state` response does not expose the recent message list.
 
 ## Data Storage
 

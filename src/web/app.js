@@ -307,6 +307,7 @@ async function loadCurrentUser() {
   try {
     const result = await api("/api/auth/me");
     setUser(result.user);
+    await loadHistory();
   } catch {
     state.sessionToken = "";
     localStorage.removeItem(storage.session);
@@ -324,6 +325,8 @@ function setUser(user) {
     setUserText("未登录", "使用 Creeperxco 账号");
     els.authHint.textContent = "身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。";
     els.statusUser.textContent = "未登录";
+    state.messages = [];
+    renderHistory();
     updateAdminNav();
     if (state.settings) renderScopeOptions();
     updateSendState();
@@ -400,7 +403,6 @@ function emptyStateHtml() {
 }
 
 function clearThread() {
-  state.messages = [];
   els.thread.innerHTML = emptyStateHtml();
   els.chatView.classList.add("is-empty");
   renderHistory();
@@ -493,6 +495,7 @@ function addRating(node, message) {
         note.className = "rating-note";
         note.textContent = "已记录评分";
         if (result.user && state.user?.id === result.user.id) setUser(result.user);
+        await loadHistory();
         await loadPublicState();
       } catch (error) {
         showInlineError(error.message);
@@ -525,6 +528,7 @@ function renderQaSuggestion(bubble, message, suggestion) {
       box.classList.add("is-done");
       button.hidden = true;
       box.querySelector(".qa-confirm-no").hidden = true;
+      await loadHistory();
       await loadPublicState();
     } catch (error) {
       note.textContent = error.message;
@@ -555,7 +559,6 @@ function parseSse(buffer, onEvent) {
 async function ask(question) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
   addMessage("user", question, "user");
-  addHistory(question);
   const assistant = createTypingMessage();
   let buffer = "";
   let finalMessage = null;
@@ -596,6 +599,8 @@ async function ask(question) {
     renderSources(assistant, finalMessage.sources || []);
     addRating(assistant, finalMessage);
     renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
+    state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
+    renderHistory();
     await loadPublicState();
   } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
     setAssistantText(assistant, "没有收到回答。");
@@ -603,9 +608,14 @@ async function ask(question) {
   updateScopeHint();
 }
 
-function addHistory(question) {
-  state.messages.unshift({ question, at: new Date() });
-  state.messages = state.messages.slice(0, 12);
+async function loadHistory() {
+  if (!state.user) {
+    state.messages = [];
+    renderHistory();
+    return;
+  }
+  const result = await api("/api/history");
+  state.messages = result.messages || [];
   renderHistory();
 }
 
@@ -620,17 +630,38 @@ function renderHistory() {
     row.type = "button";
     row.className = "history-row";
     row.dataset.title = item.question;
-    row.innerHTML = '<span class="history-title"></span><span class="history-meta"><span>问答</span><span>刚刚</span></span>';
+    row.innerHTML = '<span class="history-title"></span><span class="history-meta"><span></span><span></span></span>';
     row.querySelector(".history-title").textContent = item.question;
+    const meta = row.querySelectorAll(".history-meta span");
+    meta[0].textContent = item.scopeId || "问答";
+    meta[1].textContent = formatHistoryTime(item.createdAt);
     row.addEventListener("click", () => {
-      els.promptInput.value = item.question;
-      resizeComposer();
-      updateSendState();
+      openHistoryItem(item);
       closeDrawer();
-      els.promptInput.focus();
     });
     els.historyList.appendChild(row);
   }
+}
+
+function openHistoryItem(item) {
+  setRoute("chat");
+  els.thread.innerHTML = "";
+  els.chatView.classList.remove("is-empty");
+  addMessage("user", item.question, "user");
+  const assistant = addMessage("assistant", item.answer || "", "assistant");
+  renderSources(assistant, item.sources || []);
+  addRating(assistant, item);
+  renderQaSuggestion(assistant, item, item.qaSuggestion);
+  els.topTitle.textContent = "历史问答";
+  scrollMessagesToBottom();
+}
+
+function formatHistoryTime(value) {
+  const timestamp = Date.parse(value || "");
+  if (!Number.isFinite(timestamp)) return "历史";
+  const date = new Date(timestamp);
+  return date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" }) + " " +
+    date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 }
 
 function setAuthMode(mode) {
@@ -692,6 +723,7 @@ function finishAuth(result) {
   setAuthMode("login");
   setUser(result.user);
   els.accountMenu.classList.remove("open");
+  loadHistory().catch((error) => showInlineError(error.message));
   showToast("登录成功", "success");
 }
 
@@ -966,6 +998,7 @@ els.logout.addEventListener("click", async () => {
   state.sessionToken = "";
   localStorage.removeItem(storage.session);
   setUser(null);
+  clearThread();
 });
 
 els.scope.addEventListener("change", updateScopeHint);
@@ -1054,7 +1087,6 @@ document.addEventListener("keydown", (event) => {
     await loadCurrentUser();
     await loadPublicState();
     bindPromptCards();
-    renderHistory();
     resizeComposer();
     updateCollapseLabel();
     updateSendState();

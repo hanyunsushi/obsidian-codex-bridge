@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { mergePluginData, mergeSettings } from "./core/config.js";
 import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
+import { listUserMessages } from "./core/history.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
 import { searchMarkdownScope } from "./core/search.js";
@@ -117,6 +118,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/api/admin/users") return await this.handleAdminUsers(req, res);
       if (req.method === "PUT" && /^\/api\/admin\/users\/[^/]+\/permissions$/.test(url.pathname)) return await this.handleAdminUserPermissions(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
+      if (req.method === "GET" && url.pathname === "/api/history") return this.handleHistory(req, res);
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
@@ -444,8 +446,15 @@ class ObsidianCodexBridgePlugin extends Plugin {
     return {
       users: Object.fromEntries(Object.entries(state.users).map(([id, user]) => [id, publicUser(user)])),
       qaRecords: Object.values(state.qaRecords).map(summaryRecord),
-      messages: Object.values(state.messages).slice(-50).map(summaryRecord),
     };
+  }
+
+  handleHistory(req, res) {
+    const user = this.requireRequestUser(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const messages = listUserMessages({ state, settings, user, limit: 50 });
+    this.sendJson(res, { messages: messages.map(summaryRecord) });
   }
 
   publicRequestUser(user) {
@@ -568,6 +577,7 @@ function summaryRecord(record) {
     qaFile: record.qaFile,
     risk: record.risk,
     createdAt: record.createdAt,
+    qaSuggestion: buildQaSuggestion({ message: record }),
   };
 }
 

@@ -139,6 +139,21 @@ test("rating hover previews stars cumulatively from the left", () => {
   assert.match(styles, /\.rating-row button\.preview/);
 });
 
+test("web UI loads persistent per-user history and restores selected Q&A", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.match(html, /搜索历史问答/);
+  assert.match(js, /function loadHistory/);
+  assert.match(js, /\/api\/history/);
+  assert.match(js, /function openHistoryItem/);
+  assert.match(js, /state\.messages = result\.messages \|\| \[\]/);
+  assert.match(js, /openHistoryItem\(item\)/);
+  assert.match(js, /addMessage\("user", item\.question, "user"\)/);
+  assert.match(js, /addRating\(assistant, item\)/);
+  assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);
+});
+
 test("theme keeps orange as a subtle accent instead of a dominant button color", () => {
   const styles = stylesCss();
 

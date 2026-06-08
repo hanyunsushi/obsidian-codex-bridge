@@ -16,6 +16,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleQaConfirm\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUsers\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUserPermissions\(req, res\)/);
+  assert.match(source, /return this\.handleHistory\(req, res\)/);
 });
 
 test("auth routes are backed by Sub2 instead of local password handlers", () => {
@@ -60,4 +61,15 @@ test("settings UI does not present rating or complexity as QA capture thresholds
   assert.doesNotMatch(source, /QA minimum stars/);
   assert.doesNotMatch(source, /QA minimum complexity/);
   assert.match(source, /Risk review rating threshold/);
+});
+
+test("history route requires login and lists only current user messages", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  publicRequestUser/);
+
+  assert.match(source, /url\.pathname === "\/api\/history"/);
+  assert.ok(handleHistory, "handleHistory should exist before publicRequestUser");
+  assert.match(handleHistory[0], /const user = this\.requireRequestUser\(req\)/);
+  assert.match(handleHistory[0], /listUserMessages\(\{ state, settings, user/);
+  assert.match(handleHistory[0], /messages: messages\.map\(summaryRecord\)/);
 });
