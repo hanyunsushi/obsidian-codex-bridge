@@ -74,12 +74,17 @@ test("empty home view is fixed height and only message threads scroll after chat
   assert.match(styles, /\.chat-area\.is-empty \.messages\s*\{[^}]*overflow: hidden;/s);
 });
 
-test("theme exposes visible Claude-like warm orange accents", () => {
+test("theme keeps orange as a subtle accent instead of a dominant button color", () => {
   const styles = stylesCss();
 
-  assert.match(styles, /--claude-orange:\s*#d97745/);
-  assert.match(styles, /--claude-orange-soft/);
-  assert.match(styles, /background:\s*linear-gradient\(135deg, var\(--claude-orange\)/);
+  assert.match(styles, /--terracotta:\s*#b85f3d/);
+  assert.match(styles, /\.model-badge\s*\{[^}]*rgba\(201,100,66,\.12\)/s);
+  assert.match(styles, /\.new-chat\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.welcome-mark\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.doesNotMatch(styles, /--claude-orange/);
+  assert.doesNotMatch(styles, /linear-gradient\(135deg, var\(--claude-orange\)/);
 });
 
 test("web UI declares every DOM id used by the app shell", () => {
