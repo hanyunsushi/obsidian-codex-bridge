@@ -13,7 +13,7 @@ await esbuild.build({
   platform: "node",
   format: "cjs",
   target: "node18",
-  external: ["obsidian"],
+  external: ["obsidian", "node:sqlite"],
   outfile: path.join(dist, "main.js"),
   footer: { js: "module.exports = module.exports.default;" },
   logLevel: "info",

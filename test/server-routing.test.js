@@ -73,3 +73,15 @@ test("history route requires login and lists only current user messages", () => 
   assert.match(handleHistory[0], /listUserMessages\(\{ state, settings, user/);
   assert.match(handleHistory[0], /messages: messages\.map\(summaryRecord\)/);
 });
+
+test("plugin persists mutable state in SQLite and keeps settings in plugin JSON", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+
+  assert.match(source, /new BridgeSqliteStore\(this\.getSqlitePath\(\)\)/);
+  assert.match(source, /this\.store\.replaceState\(pluginData\.state\)/);
+  assert.match(source, /if \(stateHasRows\(pluginData\.state\)\) \{/);
+  assert.match(source, /this\.saveData\(\{ settings: mergeSettings\(pluginData\.settings \|\| \{\}\) \}\)/);
+  assert.match(source, /this\.store\.saveState\(this\.data\.state\)/);
+  assert.match(source, /this\.saveData\(\{ settings: this\.data\.settings \}\)/);
+  assert.doesNotMatch(source, /mergePluginData/);
+});

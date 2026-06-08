@@ -1,7 +1,8 @@
 import { Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import http from "node:http";
 import crypto from "node:crypto";
-import { mergePluginData, mergeSettings } from "./core/config.js";
+import path from "node:path";
+import { mergeSettings } from "./core/config.js";
 import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
 import { listUserMessages } from "./core/history.js";
@@ -9,6 +10,7 @@ import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
+import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./core/sqlite-store.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
 import {
@@ -28,7 +30,17 @@ import { appJs } from "./web/app.js";
 
 class ObsidianCodexBridgePlugin extends Plugin {
   async onload() {
-    this.data = mergePluginData((await this.loadData()) || {});
+    const pluginData = (await this.loadData()) || {};
+    this.store = new BridgeSqliteStore(this.getSqlitePath());
+    let sqliteState = this.store.loadState();
+    if (!stateHasRows(sqliteState) && stateHasRows(pluginData.state)) {
+      this.store.replaceState(pluginData.state);
+      sqliteState = this.store.loadState();
+    }
+    if (stateHasRows(pluginData.state)) {
+      await this.saveData({ settings: mergeSettings(pluginData.settings || {}) });
+    }
+    this.data = createPluginDataWithSqlite({ pluginData, sqliteState });
     this.addSettingTab(new BridgeSettingTab(this.app, this));
     this.addRibbonIcon("radio-tower", "Open Obsidian Codex Bridge", () => this.openBridge());
     this.addCommand({ id: "open-bridge", name: "Open bridge web UI", callback: () => this.openBridge() });
@@ -38,6 +50,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
 
   async onunload() {
     await this.stopServer();
+    this.store?.close();
   }
 
   getSettings() {
@@ -49,7 +62,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
   }
 
   async saveAll() {
-    await this.saveData(this.data);
+    this.store.saveState(this.data.state);
+    await this.saveData({ settings: this.data.settings });
   }
 
   async updateSettings(next) {
@@ -74,6 +88,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     if (typeof adapter.getBasePath === "function") return adapter.getBasePath();
     throw Object.assign(new Error("This plugin requires a desktop vault with a local filesystem path."), { status: 500 });
+  }
+
+  getSqlitePath() {
+    return path.join(this.getVaultRoot(), ".obsidian", "plugins", this.manifest.id, "bridge.sqlite");
   }
 
   async startServer() {

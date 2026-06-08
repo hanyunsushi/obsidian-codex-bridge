@@ -120,24 +120,19 @@ obsidian-codex-bridge-session
 obsidian-codex-bridge-api-token
 ```
 
-Chat records, ratings, user trust, QA records, sessions, and scope permissions are persisted by the Obsidian plugin in the active vault:
+Plugin settings are persisted by Obsidian in the active vault:
 
 ```text
 .obsidian/plugins/obsidian-codex-bridge/data.json
 ```
 
-The plugin data shape is:
+High-growth runtime state is persisted in SQLite:
 
 ```text
-settings
-state.users
-state.sessions
-state.messages
-state.qaRecords
-state.userPermissions
+.obsidian/plugins/obsidian-codex-bridge/bridge.sqlite
 ```
 
-`state.messages` stores each Q&A with its `question`, `answer`, `sources`, `scopeId`, `userId`, `ratings`, `averageRating`, and QA/risk metadata. `POST /api/rate` appends a rating to the matching message, recalculates the weighted average, updates the rating user's trust stats, then saves the plugin data back to `data.json`.
+The SQLite database has separate tables for `users`, `sessions`, `messages`, `qa_records`, and `user_permissions`, with indexes for user history and scope filtering. On first SQLite startup, old `data.json.state` content is migrated into `bridge.sqlite`; after migration, `data.json` keeps only `settings`. `POST /api/rate` appends a rating inside the message row, recalculates the weighted average, updates the rating user's trust stats, then persists the updated state to SQLite.
 
 ## Safety
 
