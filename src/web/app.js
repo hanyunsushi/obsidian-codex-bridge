@@ -466,6 +466,10 @@ function renderSources(messageNode, sources) {
   src.textContent = "来源：" + sources.join("；");
 }
 
+function setRatingPreview(box, value) {
+  [...box.querySelectorAll("button")].forEach((item, idx) => item.classList.toggle("preview", idx < value));
+}
+
 function addRating(node, message) {
   const bubble = node.querySelector(".bubble");
   const box = document.createElement("div");
@@ -476,12 +480,14 @@ function addRating(node, message) {
     btn.type = "button";
     btn.textContent = "★";
     btn.title = String(i);
+    btn.addEventListener("mouseenter", () => setRatingPreview(box, i));
     btn.addEventListener("click", async () => {
       try {
         const result = await api("/api/rate", {
           method: "POST",
           body: JSON.stringify({ messageId: message.id, stars: i }),
         });
+        setRatingPreview(box, 0);
         [...box.querySelectorAll("button")].forEach((item, idx) => item.classList.toggle("active", idx < i));
         const note = box.querySelector(".rating-note") || box.appendChild(document.createElement("span"));
         note.className = "rating-note";
@@ -494,6 +500,7 @@ function addRating(node, message) {
     });
     box.appendChild(btn);
   }
+  box.addEventListener("mouseleave", () => setRatingPreview(box, 0));
   bubble.appendChild(box);
 }
 

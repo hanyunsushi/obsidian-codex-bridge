@@ -883,7 +883,7 @@ export function stylesCss() {
       transition: background .16s ease, color .16s ease, transform .12s ease;
     }
 
-    .rating-row button:hover,
+    .rating-row button.preview,
     .rating-row button.active {
       background: var(--terracotta);
       color: var(--ivory);

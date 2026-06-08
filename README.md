@@ -107,6 +107,34 @@ The API token protects the local service; the user session identifies which Sub2
 
 Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `owner`. Admin users always have access to every configured scope. Ordinary users keep full access until an admin saves an explicit scope list for them; after that, asking and QA write-back are restricted to the saved scopes.
 
+## Data Storage
+
+The browser is not the source of truth. It only stores the current local bridge session token and optional API token in `localStorage`:
+
+```text
+obsidian-codex-bridge-session
+obsidian-codex-bridge-api-token
+```
+
+Chat records, ratings, user trust, QA records, sessions, and scope permissions are persisted by the Obsidian plugin in the active vault:
+
+```text
+.obsidian/plugins/obsidian-codex-bridge/data.json
+```
+
+The plugin data shape is:
+
+```text
+settings
+state.users
+state.sessions
+state.messages
+state.qaRecords
+state.userPermissions
+```
+
+`state.messages` stores each Q&A with its `question`, `answer`, `sources`, `scopeId`, `userId`, `ratings`, `averageRating`, and QA/risk metadata. `POST /api/rate` appends a rating to the matching message, recalculates the weighted average, updates the rating user's trust stats, then saves the plugin data back to `data.json`.
+
 ## Safety
 
 - The server binds to `127.0.0.1` by default.

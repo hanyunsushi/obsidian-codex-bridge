@@ -128,6 +128,17 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.match(styles, /\.qa-confirm-actions/);
 });
 
+test("rating hover previews stars cumulatively from the left", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function setRatingPreview\(box, value\)/);
+  assert.match(js, /classList\.toggle\("preview", idx < value\)/);
+  assert.match(js, /btn\.addEventListener\("mouseenter"/);
+  assert.match(js, /box\.addEventListener\("mouseleave"/);
+  assert.match(styles, /\.rating-row button\.preview/);
+});
+
 test("theme keeps orange as a subtle accent instead of a dominant button color", () => {
   const styles = stylesCss();
 
