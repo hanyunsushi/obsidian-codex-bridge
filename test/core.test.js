@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/config.js";
 import { computeComplexity, isQaEligible } from "../src/core/complexity.js";
+import { buildQaSuggestion, isKnowledgeGapMessage } from "../src/core/qa-suggestion.js";
 import { resolveScope } from "../src/core/scope.js";
 import { recordUserRating, weightedAverage } from "../src/core/trust.js";
 import { searchMarkdownScope } from "../src/core/search.js";
@@ -71,6 +72,31 @@ test("short factual answers do not become QA even with high rating", () => {
 
   assert.ok(complexity < 0.55);
   assert.equal(isQaEligible({ stars: 5, complexity, settings }), false);
+});
+
+test("QA suggestions only appear for eligible knowledge-gap answers", () => {
+  const settings = DEFAULT_SETTINGS;
+  const eligibleGap = {
+    sources: [],
+    complexity: 0.72,
+    qaFile: null,
+  };
+  const sourcedAnswer = {
+    sources: ["新沙营销知识库/a.md"],
+    complexity: 0.72,
+    qaFile: null,
+  };
+
+  assert.equal(isKnowledgeGapMessage(eligibleGap), true);
+  assert.equal(isKnowledgeGapMessage(sourcedAnswer), false);
+  assert.deepEqual(buildQaSuggestion({ message: eligibleGap, stars: 4, settings }), {
+    eligible: true,
+    knowledgeGap: true,
+    canConfirm: true,
+    reason: "knowledge_gap",
+  });
+  assert.equal(buildQaSuggestion({ message: sourcedAnswer, stars: 5, settings }).canConfirm, false);
+  assert.equal(buildQaSuggestion({ message: eligibleGap, stars: 3, settings }).canConfirm, false);
 });
 
 test("user trust drops when ratings are repeatedly far from the weighted average", () => {

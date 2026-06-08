@@ -88,7 +88,7 @@ test("composer policy control opens a menu instead of writing a chat message", (
   assert.doesNotMatch(js, /policyBtn\.addEventListener\("click", \(\) => \{\s*showSystemMessage/s);
 });
 
-test("empty home view is fixed height and only message threads scroll after chat starts", () => {
+test("empty home view can scroll internally on squeezed viewports without body scrolling", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
@@ -96,7 +96,35 @@ test("empty home view is fixed height and only message threads scroll after chat
   assert.match(html, /class="chat-area is-empty" id="chatView"/);
   assert.match(js, /chatView\.classList\.add\("is-empty"\)/);
   assert.match(js, /chatView\.classList\.remove\("is-empty"\)/);
-  assert.match(styles, /\.chat-area\.is-empty \.messages\s*\{[^}]*overflow: hidden;/s);
+  assert.match(styles, /html,\s*\n\s*body\s*\{[\s\S]*overflow: hidden;/);
+  assert.match(styles, /\.chat-area\.is-empty \.messages\s*\{[^}]*overflow-y: auto;/s);
+  assert.match(styles, /@media \(max-height: 720px\)[\s\S]*\.chat-area\.is-empty \.empty-state/s);
+});
+
+test("login success shows a toast notification", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /id="toastRegion"[^>]*aria-live="polite"/);
+  assert.match(js, /toastRegion: document\.getElementById\("toastRegion"\)/);
+  assert.match(js, /function showToast/);
+  assert.match(js, /showToast\("登录成功"/);
+  assert.match(styles, /\.toast-region/);
+  assert.match(styles, /\.toast\.show/);
+});
+
+test("rating asks for explicit QA write confirmation when knowledge is missing", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function renderQaSuggestion/);
+  assert.match(js, /检测到知识库空白，是否将本 Q&A 写入知识库/);
+  assert.match(js, /\/api\/qa\/confirm/);
+  assert.match(js, /qaSuggestion/);
+  assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
+  assert.match(styles, /\.qa-confirm/);
+  assert.match(styles, /\.qa-confirm-actions/);
 });
 
 test("theme keeps orange as a subtle accent instead of a dominant button color", () => {

@@ -632,7 +632,7 @@ export function stylesCss() {
     }
 
     .chat-area.is-empty .messages {
-      overflow: hidden;
+      overflow-y: auto;
       padding-bottom: 8px;
     }
 
@@ -898,6 +898,69 @@ export function stylesCss() {
       margin-left: 4px;
     }
 
+    .qa-confirm {
+      margin-top: 12px;
+      border-radius: 15px;
+      border: 1px solid rgba(184,95,61,.18);
+      background: rgba(241,236,226,.54);
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .qa-confirm strong,
+    .qa-confirm span {
+      display: block;
+    }
+
+    .qa-confirm strong {
+      color: var(--near-black);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .qa-confirm span {
+      margin-top: 4px;
+      color: var(--olive);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .qa-confirm-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .qa-confirm-actions button {
+      min-height: 32px;
+      border-radius: 10px;
+      padding: 0 11px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: transform .12s ease, background .16s ease, color .16s ease;
+    }
+
+    .qa-confirm-actions button:active {
+      transform: scale(.97);
+    }
+
+    .qa-confirm-yes {
+      background: var(--near-black);
+      color: var(--ivory);
+    }
+
+    .qa-confirm-no {
+      background: transparent;
+      color: var(--olive);
+      box-shadow: inset 0 0 0 1px var(--ring);
+    }
+
+    .qa-confirm.is-done {
+      border-color: rgba(100,115,91,.24);
+      background: rgba(100,115,91,.09);
+    }
+
     .message.error .bubble {
       border-color: rgba(181,51,51,.22);
       background: rgba(181,51,51,.07);
@@ -910,6 +973,42 @@ export function stylesCss() {
 
     .bridge-status {
       color: var(--green);
+    }
+
+    .toast-region {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 120;
+      display: grid;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      min-height: 38px;
+      max-width: min(320px, calc(100vw - 36px));
+      border-radius: 13px;
+      background: rgba(25,24,22,.94);
+      color: var(--ivory);
+      display: flex;
+      align-items: center;
+      padding: 0 13px;
+      box-shadow: rgba(20,20,19,.16) 0 14px 38px;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity .18s ease, transform .18s ease;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .toast.success {
+      background: rgba(47,57,43,.96);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     .composer-wrap {
@@ -1674,6 +1773,27 @@ export function stylesCss() {
 
       .model-trigger {
         max-width: calc(100vw - 138px);
+      }
+    }
+
+    @media (max-height: 720px) {
+      .chat-area.is-empty .empty-state {
+        min-height: auto;
+        place-items: start center;
+        padding-top: 10px;
+        padding-bottom: 18px;
+      }
+
+      .chat-area.is-empty .welcome-mark {
+        margin-bottom: 12px;
+      }
+
+      .chat-area.is-empty .welcome p {
+        margin-top: 10px;
+      }
+
+      .chat-area.is-empty .prompt-grid {
+        margin-top: 18px;
       }
     }
 

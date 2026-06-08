@@ -5,6 +5,7 @@ import { mergePluginData, mergeSettings } from "./core/config.js";
 import { computeComplexity, isQaEligible } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
+import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
@@ -118,6 +119,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
+      if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
       return this.sendJson(res, { error: "Not found" }, 404);
     } catch (error) {
       this.sendJson(res, { error: error.message || "Internal error" }, error.status || 500);
@@ -337,6 +339,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
 
     const requestUser = this.requireRequestUser(req);
     const userId = requestUser.id;
+    const scope = resolveScope(settings, message.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user: requestUser, state, settings, scopeId: scope.id });
     const currentAverage = message.averageRating ?? stars;
     const user = recordUserRating(state, { userId, stars, comparisonAverage: currentAverage }, settings);
     const rating = {
@@ -349,17 +353,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     message.averageRating = weightedAverage(message.ratings);
     message.updatedAt = new Date().toISOString();
 
-    const scope = resolveScope(settings, message.scopeId, this.getVaultRoot());
-    if (!message.qaFile && isQaEligible({ stars, complexity: message.complexity, settings })) {
-      const record = {
-        ...message,
-        stars,
-        averageRating: message.averageRating,
-        userTrust: user.trust,
-      };
-      message.qaFile = appendQaRecord({ scope, settings, record });
-      state.qaRecords[message.id] = { ...record, qaFile: message.qaFile };
-    } else if (message.qaFile && message.averageRating < settings.qa.minStars) {
+    if (message.qaFile && message.averageRating < settings.qa.minStars) {
       message.risk = "rating_dropped";
       const record = { ...message };
       const riskFile = appendRiskReview({
@@ -372,7 +366,52 @@ class ObsidianCodexBridgePlugin extends Plugin {
     }
 
     await this.saveAll();
-    this.sendJson(res, { message, user: this.publicRequestUser(user) });
+    this.sendJson(res, {
+      message,
+      user: this.publicRequestUser(user),
+      qaSuggestion: buildQaSuggestion({ message, stars, settings }),
+    });
+  }
+
+  async handleQaConfirm(req, res) {
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const state = this.getState();
+    const message = state.messages[body.messageId];
+    if (!message) throw Object.assign(new Error("Message not found"), { status: 404 });
+
+    const requestUser = this.requireRequestUser(req);
+    const userId = requestUser.id;
+    const scope = resolveScope(settings, message.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user: requestUser, state, settings, scopeId: scope.id });
+
+    const lastUserRating = message.ratings.slice().reverse().find((rating) => rating.userId === userId);
+    if (!lastUserRating) throw Object.assign(new Error("Rate this answer before writing it to QA."), { status: 400 });
+    const knowledgeGap = isKnowledgeGapMessage(message);
+    if (!knowledgeGap) throw Object.assign(new Error("QA write confirmation is only available for knowledge gaps."), { status: 400 });
+    if (!isQaEligible({ stars: lastUserRating.stars, complexity: message.complexity, settings })) {
+      throw Object.assign(new Error("This answer does not meet the QA capture threshold."), { status: 400 });
+    }
+
+    const user = state.users[userId];
+    if (!message.qaFile) {
+      const record = {
+        ...message,
+        stars: lastUserRating.stars,
+        averageRating: message.averageRating,
+        userTrust: user?.trust ?? getUserTrust(state, userId, settings),
+      };
+      message.qaFile = appendQaRecord({ scope, settings, record });
+      message.updatedAt = new Date().toISOString();
+      state.qaRecords[message.id] = { ...record, qaFile: message.qaFile };
+    }
+
+    await this.saveAll();
+    this.sendJson(res, {
+      message,
+      qaRecord: summaryRecord(state.qaRecords[message.id] || message),
+      user: this.publicRequestUser(user),
+    });
   }
 
   buildMessage({ userId, scope, question, result, startedAt }) {

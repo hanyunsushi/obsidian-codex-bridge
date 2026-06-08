@@ -13,7 +13,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local bridge sessions via `X-Bridge-Session`; asking and rating require a logged-in Sub2/Creeperxco user.
 - Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
 - Five-star answer rating.
-- QA capture for answers rated at least 4 stars and above the configured complexity threshold.
+- User-confirmed QA capture for knowledge-gap answers rated at least 4 stars and above the configured complexity threshold.
 - QA Markdown rotation at 4 MB per file.
 - Risk review block when a captured QA answer later drops below the rating threshold.
 - Per-user trust score with outlier penalty.
@@ -88,6 +88,7 @@ GET  /api/admin/users
 PUT  /api/admin/users/:id/permissions
 POST /api/ask/stream
 POST /api/rate
+POST /api/qa/confirm
 ```
 
 If a server token is configured in Obsidian settings, API calls must include:
@@ -113,5 +114,5 @@ Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `
 - Requests flow as `web UI -> obsidian-codex-bridge -> codex-ai-agent.bridgeAsk() -> codex-ai-agent adapter`.
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
-- QA write-back is done by the plugin itself after user rating, inside the selected scope only.
+- QA write-back is done by the plugin itself only after a high rating returns a knowledge-gap suggestion and the user confirms it, inside the selected scope only.
 - Login, registration, verification codes, 2FA challenges, and admin roles are delegated to Sub2/Creeperxco. The bridge stores only local session metadata, Sub2 user snapshots, ratings, trust, QA records, and optional per-user scope permissions.

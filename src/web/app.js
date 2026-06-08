@@ -51,6 +51,7 @@ const els = {
   stateBtn: document.getElementById("stateBtn"),
   policyBtn: document.getElementById("policyBtn"),
   policyMenu: document.getElementById("policyMenu"),
+  toastRegion: document.getElementById("toastRegion"),
   shareBtn: document.getElementById("shareBtn"),
   scopeBackBtn: document.getElementById("scopeBackBtn"),
   qaBackBtn: document.getElementById("qaBackBtn"),
@@ -385,7 +386,7 @@ function updateSendState() {
   } else if (!hasScope) {
     els.composerNote.textContent = "当前账号暂无可访问知识范围，请联系管理员分配权限。";
   } else {
-    els.composerNote.textContent = "回答会显示来源；4 星以上且复杂度达标的回答会写入当前范围 QA。";
+    els.composerNote.textContent = "回答会显示来源；高评分复杂且检测到知识库空白时可手动沉淀为 QA。";
   }
 }
 
@@ -395,7 +396,7 @@ function resizeComposer() {
 }
 
 function emptyStateHtml() {
-  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark">OC</div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合高评分后沉淀成 QA。</span></button></div></div></div>';
+  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark">OC</div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合高评分后确认沉淀成 QA。</span></button></div></div></div>';
 }
 
 function clearThread() {
@@ -484,8 +485,9 @@ function addRating(node, message) {
         [...box.querySelectorAll("button")].forEach((item, idx) => item.classList.toggle("active", idx < i));
         const note = box.querySelector(".rating-note") || box.appendChild(document.createElement("span"));
         note.className = "rating-note";
-        note.textContent = result.message.qaFile ? "已写入 QA" : "已记录评分";
+        note.textContent = "已记录评分";
         if (result.user && state.user?.id === result.user.id) setUser(result.user);
+        renderQaSuggestion(bubble, result.message, result.qaSuggestion);
         await loadPublicState();
       } catch (error) {
         showInlineError(error.message);
@@ -493,6 +495,39 @@ function addRating(node, message) {
     });
     box.appendChild(btn);
   }
+  bubble.appendChild(box);
+}
+
+function renderQaSuggestion(bubble, message, suggestion) {
+  bubble.querySelector(".qa-confirm")?.remove();
+  if (!suggestion?.canConfirm) return;
+
+  const box = document.createElement("div");
+  box.className = "qa-confirm";
+  box.innerHTML = '<div><strong>检测到知识库空白，是否将本 Q&A 写入知识库？</strong><span>写入后会进入当前知识范围的 QA 文件，后续检索可复用。</span></div><div class="qa-confirm-actions"><button class="qa-confirm-yes" type="button">写入 QA</button><button class="qa-confirm-no" type="button">暂不写入</button></div>';
+  const note = box.querySelector("span");
+  box.querySelector(".qa-confirm-yes").addEventListener("click", async () => {
+    const button = box.querySelector(".qa-confirm-yes");
+    button.disabled = true;
+    note.textContent = "正在写入当前知识范围...";
+    try {
+      const result = await api("/api/qa/confirm", {
+        method: "POST",
+        body: JSON.stringify({ messageId: message.id }),
+      });
+      note.textContent = result.message?.qaFile ? "已写入 QA。" : "已确认。";
+      box.classList.add("is-done");
+      button.hidden = true;
+      box.querySelector(".qa-confirm-no").hidden = true;
+      await loadPublicState();
+    } catch (error) {
+      note.textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  box.querySelector(".qa-confirm-no").addEventListener("click", () => {
+    box.remove();
+  });
   bubble.appendChild(box);
 }
 
@@ -650,6 +685,7 @@ function finishAuth(result) {
   setAuthMode("login");
   setUser(result.user);
   els.accountMenu.classList.remove("open");
+  showToast("登录成功", "success");
 }
 
 async function sendVerifyCode() {
@@ -782,6 +818,19 @@ function togglePolicyMenu(event) {
 function showInlineError(message) {
   setStatus("失败", "error");
   addMessage("assistant", message, "error");
+}
+
+function showToast(message, kind = "status") {
+  if (!els.toastRegion) return;
+  const toast = document.createElement("div");
+  toast.className = "toast " + kind;
+  toast.textContent = message;
+  els.toastRegion.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add("show"));
+  setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), 180);
+  }, 1800);
 }
 
 function scrollMessagesToBottom() {

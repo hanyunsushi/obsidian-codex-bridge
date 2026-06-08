@@ -13,6 +13,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleSettings\(req, res\)/);
   assert.match(source, /return await this\.handleAskStream\(req, res\)/);
   assert.match(source, /return await this\.handleRate\(req, res\)/);
+  assert.match(source, /return await this\.handleQaConfirm\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUsers\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUserPermissions\(req, res\)/);
 });
@@ -35,4 +36,18 @@ test("admin user permission routes require Sub2 admin role and ask requests enfo
   assert.match(source, /handleAdminUsers/);
   assert.match(source, /handleAdminUserPermissions/);
   assert.match(source, /assertUserCanAccessScope\(\{ user, state: this\.getState\(\), settings, scopeId: scope\.id \}\)/);
+});
+
+test("rating records feedback only and QA write-back requires explicit confirmation", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const handleRate = source.match(/async handleRate\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleQaConfirm/);
+  const handleQaConfirm = source.match(/async handleQaConfirm\(req, res\) \{[\s\S]*?\n  \}\n\n  buildMessage/);
+
+  assert.ok(handleRate, "handleRate should be followed by handleQaConfirm");
+  assert.ok(handleQaConfirm, "handleQaConfirm should exist");
+  assert.doesNotMatch(handleRate[0], /appendQaRecord/);
+  assert.match(handleRate[0], /qaSuggestion: buildQaSuggestion/);
+  assert.match(handleQaConfirm[0], /appendQaRecord/);
+  assert.match(handleQaConfirm[0], /knowledgeGap/);
+  assert.match(source, /url\.pathname === "\/api\/qa\/confirm"/);
 });

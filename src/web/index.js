@@ -124,7 +124,7 @@ export function indexHtml() {
                     </button>
                     <button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button">
                       <strong>拆解复杂问题</strong>
-                      <span>适合高评分后沉淀成 QA。</span>
+                      <span>适合高评分后确认沉淀成 QA。</span>
                     </button>
                   </div>
                 </div>
@@ -163,7 +163,7 @@ export function indexHtml() {
               <p>检索范围以当前选择为准，QA 只写回当前范围。</p>
               <p>回答必须列出依据；证据不足时直接说明缺口。</p>
             </div>
-            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂回答会沉淀为 QA。</div>
+            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂且检测到知识库空白时可手动沉淀为 QA。</div>
           </div>
         </section>
 
@@ -212,7 +212,7 @@ export function indexHtml() {
             <div class="route-hero">
               <span class="route-kicker">QA Memory</span>
               <h1>QA 沉淀</h1>
-              <p>4 星以上且复杂度达标的回答会写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
+              <p>4 星以上且复杂度达标的知识库空白回答会提示你确认写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
             </div>
             <section class="route-card">
               <div class="qa-summary">
@@ -254,6 +254,8 @@ export function indexHtml() {
       </div>
     </main>
   </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
   <div class="account-menu" id="accountMenu">
     <div class="account-head">
