@@ -163,7 +163,7 @@ export function indexHtml() {
               <p>检索范围以当前选择为准，QA 只写回当前范围。</p>
               <p>回答必须列出依据；证据不足时直接说明缺口。</p>
             </div>
-            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂且检测到知识库空白时可手动沉淀为 QA。</div>
+            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，检索不到直接答案时可手动沉淀为 QA。</div>
           </div>
         </section>
 
@@ -212,7 +212,7 @@ export function indexHtml() {
             <div class="route-hero">
               <span class="route-kicker">QA Memory</span>
               <h1>QA 沉淀</h1>
-              <p>4 星以上且复杂度达标的知识库空白回答会提示你确认写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
+              <p>检索不到直接答案的回答会提示你确认写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
             </div>
             <section class="route-card">
               <div class="qa-summary">

@@ -114,7 +114,7 @@ test("login success shows a toast notification", () => {
   assert.match(styles, /\.toast\.show/);
 });
 
-test("rating asks for explicit QA write confirmation when knowledge is missing", () => {
+test("knowledge-gap answers show explicit QA write confirmation without rating thresholds", () => {
   const js = appJs();
   const styles = stylesCss();
 
@@ -122,6 +122,7 @@ test("rating asks for explicit QA write confirmation when knowledge is missing",
   assert.match(js, /检测到知识库空白，是否将本 Q&A 写入知识库/);
   assert.match(js, /\/api\/qa\/confirm/);
   assert.match(js, /qaSuggestion/);
+  assert.match(js, /renderQaSuggestion\(assistant, finalMessage, finalMessage\.qaSuggestion\)/);
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);

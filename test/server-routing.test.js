@@ -49,5 +49,15 @@ test("rating records feedback only and QA write-back requires explicit confirmat
   assert.match(handleRate[0], /qaSuggestion: buildQaSuggestion/);
   assert.match(handleQaConfirm[0], /appendQaRecord/);
   assert.match(handleQaConfirm[0], /knowledgeGap/);
+  assert.doesNotMatch(handleQaConfirm[0], /lastUserRating/);
+  assert.doesNotMatch(handleQaConfirm[0], /isQaEligible/);
   assert.match(source, /url\.pathname === "\/api\/qa\/confirm"/);
+});
+
+test("settings UI does not present rating or complexity as QA capture thresholds", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+
+  assert.doesNotMatch(source, /QA minimum stars/);
+  assert.doesNotMatch(source, /QA minimum complexity/);
+  assert.match(source, /Risk review rating threshold/);
 });

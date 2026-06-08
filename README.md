@@ -13,11 +13,11 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local bridge sessions via `X-Bridge-Session`; asking and rating require a logged-in Sub2/Creeperxco user.
 - Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
 - Five-star answer rating.
-- User-confirmed QA capture for knowledge-gap answers rated at least 4 stars and above the configured complexity threshold.
+- User-confirmed QA capture whenever retrieval finds no direct knowledge-base source.
 - QA Markdown rotation at 4 MB per file.
 - Risk review block when a captured QA answer later drops below the rating threshold.
 - Per-user trust score with outlier penalty.
-- Obsidian settings tab for port, token, target agent plugin id, QA thresholds, and scopes.
+- Obsidian settings tab for port, token, target agent plugin id, QA rotation settings, and scopes.
 - Repeatable patch script for adding `bridgeAsk()` to the installed `codex-ai-agent` bundle.
 
 ## Project Layout
@@ -114,5 +114,5 @@ Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `
 - Requests flow as `web UI -> obsidian-codex-bridge -> codex-ai-agent.bridgeAsk() -> codex-ai-agent adapter`.
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
-- QA write-back is done by the plugin itself only after a high rating returns a knowledge-gap suggestion and the user confirms it, inside the selected scope only.
+- QA write-back is done by the plugin itself only after retrieval returns a knowledge-gap suggestion and the user confirms it, inside the selected scope only. Rating and complexity thresholds do not control whether the prompt appears.
 - Login, registration, verification codes, 2FA challenges, and admin roles are delegated to Sub2/Creeperxco. The bridge stores only local session metadata, Sub2 user snapshots, ratings, trust, QA records, and optional per-user scope permissions.

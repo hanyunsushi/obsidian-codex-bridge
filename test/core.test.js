@@ -74,11 +74,10 @@ test("short factual answers do not become QA even with high rating", () => {
   assert.equal(isQaEligible({ stars: 5, complexity, settings }), false);
 });
 
-test("QA suggestions only appear for eligible knowledge-gap answers", () => {
-  const settings = DEFAULT_SETTINGS;
+test("QA suggestions appear for any unrated knowledge-gap answer", () => {
   const eligibleGap = {
     sources: [],
-    complexity: 0.72,
+    complexity: 0,
     qaFile: null,
   };
   const sourcedAnswer = {
@@ -89,14 +88,13 @@ test("QA suggestions only appear for eligible knowledge-gap answers", () => {
 
   assert.equal(isKnowledgeGapMessage(eligibleGap), true);
   assert.equal(isKnowledgeGapMessage(sourcedAnswer), false);
-  assert.deepEqual(buildQaSuggestion({ message: eligibleGap, stars: 4, settings }), {
-    eligible: true,
+  assert.deepEqual(buildQaSuggestion({ message: eligibleGap }), {
     knowledgeGap: true,
     canConfirm: true,
     reason: "knowledge_gap",
   });
-  assert.equal(buildQaSuggestion({ message: sourcedAnswer, stars: 5, settings }).canConfirm, false);
-  assert.equal(buildQaSuggestion({ message: eligibleGap, stars: 3, settings }).canConfirm, false);
+  assert.equal(buildQaSuggestion({ message: sourcedAnswer }).canConfirm, false);
+  assert.equal(buildQaSuggestion({ message: { ...eligibleGap, qaFile: "00-qa/a.md" } }).canConfirm, false);
 });
 
 test("user trust drops when ratings are repeatedly far from the weighted average", () => {

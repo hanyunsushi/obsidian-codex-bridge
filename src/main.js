@@ -2,7 +2,7 @@ import { Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import http from "node:http";
 import crypto from "node:crypto";
 import { mergePluginData, mergeSettings } from "./core/config.js";
-import { computeComplexity, isQaEligible } from "./core/complexity.js";
+import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
@@ -369,7 +369,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, {
       message,
       user: this.publicRequestUser(user),
-      qaSuggestion: buildQaSuggestion({ message, stars, settings }),
+      qaSuggestion: buildQaSuggestion({ message }),
     });
   }
 
@@ -385,19 +385,15 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const scope = resolveScope(settings, message.scopeId, this.getVaultRoot());
     assertUserCanAccessScope({ user: requestUser, state, settings, scopeId: scope.id });
 
-    const lastUserRating = message.ratings.slice().reverse().find((rating) => rating.userId === userId);
-    if (!lastUserRating) throw Object.assign(new Error("Rate this answer before writing it to QA."), { status: 400 });
     const knowledgeGap = isKnowledgeGapMessage(message);
     if (!knowledgeGap) throw Object.assign(new Error("QA write confirmation is only available for knowledge gaps."), { status: 400 });
-    if (!isQaEligible({ stars: lastUserRating.stars, complexity: message.complexity, settings })) {
-      throw Object.assign(new Error("This answer does not meet the QA capture threshold."), { status: 400 });
-    }
 
     const user = state.users[userId];
+    const userRating = message.ratings.slice().reverse().find((rating) => rating.userId === userId);
     if (!message.qaFile) {
       const record = {
         ...message,
-        stars: lastUserRating.stars,
+        stars: userRating?.stars ?? "unrated",
         averageRating: message.averageRating,
         userTrust: user?.trust ?? getUserTrust(state, userId, settings),
       };
@@ -415,7 +411,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
   }
 
   buildMessage({ userId, scope, question, result, startedAt }) {
-    return {
+    const message = {
       id: `msg_${crypto.randomUUID()}`,
       userId,
       scopeId: scope.id,
@@ -431,6 +427,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
       qaFile: null,
       risk: null,
     };
+    message.qaSuggestion = buildQaSuggestion({ message });
+    return message;
   }
 
   publicSettings() {
@@ -527,15 +525,10 @@ class BridgeSettingTab extends PluginSettingTab {
       }));
 
     new Setting(containerEl)
-      .setName("QA minimum stars")
+      .setName("Risk review rating threshold")
+      .setDesc("Captured QA records get a risk-review note if their average rating later drops below this value. QA capture prompts are based only on missing retrieval sources.")
       .addSlider((slider) => slider.setLimits(1, 5, 1).setValue(settings.qa.minStars).setDynamicTooltip().onChange(async (value) => {
         await this.plugin.updateSettings({ ...settings, qa: { ...settings.qa, minStars: value } });
-      }));
-
-    new Setting(containerEl)
-      .setName("QA minimum complexity")
-      .addSlider((slider) => slider.setLimits(0, 1, 0.05).setValue(settings.qa.minComplexity).setDynamicTooltip().onChange(async (value) => {
-        await this.plugin.updateSettings({ ...settings, qa: { ...settings.qa, minComplexity: value } });
       }));
 
     containerEl.createEl("h3", { text: "Scopes" });

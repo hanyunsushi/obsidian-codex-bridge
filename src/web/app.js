@@ -386,7 +386,7 @@ function updateSendState() {
   } else if (!hasScope) {
     els.composerNote.textContent = "当前账号暂无可访问知识范围，请联系管理员分配权限。";
   } else {
-    els.composerNote.textContent = "回答会显示来源；高评分复杂且检测到知识库空白时可手动沉淀为 QA。";
+    els.composerNote.textContent = "回答会显示来源；检索不到直接答案时可手动沉淀为 QA。";
   }
 }
 
@@ -487,7 +487,6 @@ function addRating(node, message) {
         note.className = "rating-note";
         note.textContent = "已记录评分";
         if (result.user && state.user?.id === result.user.id) setUser(result.user);
-        renderQaSuggestion(bubble, result.message, result.qaSuggestion);
         await loadPublicState();
       } catch (error) {
         showInlineError(error.message);
@@ -589,6 +588,7 @@ async function ask(question) {
     setAssistantText(assistant, finalMessage.answer);
     renderSources(assistant, finalMessage.sources || []);
     addRating(assistant, finalMessage);
+    renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
     await loadPublicState();
   } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
     setAssistantText(assistant, "没有收到回答。");
