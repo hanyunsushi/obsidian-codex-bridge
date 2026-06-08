@@ -12,10 +12,14 @@ const state = {
   messages: [],
   authMode: "login",
   pending2FA: null,
+  route: "chat",
 };
 
 const els = {
   appShell: document.getElementById("appShell"),
+  chatView: document.getElementById("chatView"),
+  scopePanel: document.getElementById("scopePanel"),
+  qaPanel: document.getElementById("qaPanel"),
   sidebar: document.getElementById("sidebar"),
   scrim: document.getElementById("scrim"),
   collapseBtn: document.getElementById("collapseBtn"),
@@ -43,11 +47,16 @@ const els = {
   scopeFocusBtn: document.getElementById("scopeFocusBtn"),
   stateBtn: document.getElementById("stateBtn"),
   policyBtn: document.getElementById("policyBtn"),
+  policyMenu: document.getElementById("policyMenu"),
   shareBtn: document.getElementById("shareBtn"),
+  scopeBackBtn: document.getElementById("scopeBackBtn"),
+  qaBackBtn: document.getElementById("qaBackBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
   token: document.getElementById("token"),
   reload: document.getElementById("reload"),
+  qaPanelCount: document.getElementById("qaPanelCount"),
+  qaList: document.getElementById("qaList"),
   authForm: document.getElementById("authForm"),
   authTitle: document.getElementById("authTitle"),
   loginEmail: document.getElementById("loginEmail"),
@@ -121,12 +130,31 @@ function closeMenus() {
   els.modelMenu.classList.remove("open");
   els.accountMenu.classList.remove("open");
   els.modelTrigger.setAttribute("aria-expanded", "false");
+  els.policyMenu.hidden = true;
+  els.policyBtn.setAttribute("aria-expanded", "false");
 }
 
 function setActiveNav(view) {
   document.querySelectorAll(".nav-item").forEach((item) => {
     item.classList.toggle("active", item.dataset.view === view);
   });
+}
+
+function setRoute(view) {
+  const next = view === "scope" || view === "qa" ? view : "chat";
+  state.route = next;
+  setActiveNav(next);
+  els.chatView.hidden = next !== "chat";
+  els.scopePanel.hidden = next !== "scope";
+  els.qaPanel.hidden = next !== "qa";
+  closeMenus();
+  if (next === "scope") {
+    els.topTitle.textContent = "知识范围";
+  } else if (next === "qa") {
+    els.topTitle.textContent = "QA 沉淀";
+  } else {
+    updateScopeHint();
+  }
 }
 
 function setStatus(text, kind = "") {
@@ -186,6 +214,29 @@ async function loadPublicState() {
 function renderPublicState() {
   const qaRecords = state.publicState?.qaRecords || [];
   els.qaCount.textContent = qaRecords.length + " 条";
+  els.qaPanelCount.textContent = qaRecords.length + " 条";
+  renderQaList(qaRecords);
+}
+
+function renderQaList(records) {
+  if (!records.length) {
+    els.qaList.innerHTML = '<div class="qa-empty">暂无 QA 记录。</div>';
+    return;
+  }
+  els.qaList.innerHTML = "";
+  for (const record of records.slice().reverse().slice(0, 20)) {
+    const item = document.createElement("article");
+    item.className = "qa-item";
+    item.innerHTML = '<strong></strong><p></p><div class="qa-meta"></div>';
+    item.querySelector("strong").textContent = record.question || "未命名问题";
+    item.querySelector("p").textContent = record.answer || "";
+    item.querySelector(".qa-meta").textContent = [
+      record.scopeId || "scope",
+      record.qaFile ? "已写入 QA" : "待沉淀",
+      record.risk ? "风险：" + record.risk : "",
+    ].filter(Boolean).join(" · ");
+    els.qaList.appendChild(item);
+  }
 }
 
 function updateScopeHint() {
@@ -193,7 +244,7 @@ function updateScopeHint() {
   if (!scope) return;
   els.scopeHint.textContent = scope.description || scope.path || "";
   els.currentModel.textContent = scope.label || scope.id;
-  els.topTitle.textContent = "范围：" + (scope.label || scope.id);
+  if (state.route === "chat") els.topTitle.textContent = "范围：" + (scope.label || scope.id);
   document.querySelectorAll(".model-option").forEach((item) => {
     item.classList.toggle("active", item.dataset.scopeId === scope.id);
   });
@@ -286,6 +337,7 @@ function emptyStateHtml() {
 function clearThread() {
   state.messages = [];
   els.thread.innerHTML = emptyStateHtml();
+  els.chatView.classList.add("is-empty");
   renderHistory();
   els.topTitle.textContent = "新问答";
   bindPromptCards();
@@ -306,6 +358,7 @@ function bindPromptCards(root = document) {
 
 function removeEmptyState() {
   els.thread.querySelector(".empty-state")?.remove();
+  els.chatView.classList.remove("is-empty");
 }
 
 function addMessage(role, text, type = role) {
@@ -576,13 +629,17 @@ function openSub2Register() {
   window.open(base + "/register", "_blank", "noopener,noreferrer");
 }
 
+function togglePolicyMenu(event) {
+  event.stopPropagation();
+  const shouldOpen = els.policyMenu.hidden;
+  closeMenus();
+  els.policyMenu.hidden = !shouldOpen;
+  els.policyBtn.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+}
+
 function showInlineError(message) {
   setStatus("失败", "error");
   addMessage("assistant", message, "error");
-}
-
-function showSystemMessage(message) {
-  addMessage("assistant", message, "assistant");
 }
 
 function scrollMessagesToBottom() {
@@ -628,6 +685,8 @@ els.modelTrigger.addEventListener("click", (event) => {
   event.stopPropagation();
   els.modelMenu.classList.toggle("open");
   els.accountMenu.classList.remove("open");
+  els.policyMenu.hidden = true;
+  els.policyBtn.setAttribute("aria-expanded", "false");
   els.modelTrigger.setAttribute("aria-expanded", els.modelMenu.classList.contains("open"));
 });
 
@@ -645,6 +704,7 @@ els.sidebarFooter.addEventListener("click", (event) => {
 });
 els.accountMenu.addEventListener("click", (event) => event.stopPropagation());
 els.modelMenu.addEventListener("click", (event) => event.stopPropagation());
+els.policyMenu.addEventListener("click", (event) => event.stopPropagation());
 document.addEventListener("click", closeMenus);
 window.addEventListener("resize", () => {
   if (els.accountMenu.classList.contains("open")) positionAccountMenu();
@@ -722,21 +782,21 @@ els.reload.addEventListener("click", async () => {
 els.token.addEventListener("input", () => localStorage.setItem(storage.apiToken, els.token.value.trim()));
 els.newChatBtn.addEventListener("click", () => {
   closeDrawer();
+  setRoute("chat");
   clearThread();
 });
 els.scopeFocusBtn.addEventListener("click", () => {
-  setActiveNav("scope");
+  setRoute("scope");
   closeDrawer();
   els.scope.focus();
 });
 els.stateBtn.addEventListener("click", async () => {
-  setActiveNav("qa");
+  setRoute("qa");
   await loadPublicState();
-  showSystemMessage("当前已沉淀 QA：" + els.qaCount.textContent + "。达到评分和复杂度阈值后，会写入所选范围的 00-qa 目录。");
 });
-els.policyBtn.addEventListener("click", () => {
-  showSystemMessage("回答链路：网页 -> obsidian-codex-bridge -> codex-ai-agent.bridgeAsk()。Bridge 会限制检索范围，QA 只写回当前范围。");
-});
+els.policyBtn.addEventListener("click", togglePolicyMenu);
+els.scopeBackBtn.addEventListener("click", () => setRoute("chat"));
+els.qaBackBtn.addEventListener("click", () => setRoute("chat"));
 els.shareBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -754,7 +814,7 @@ els.historySearch.addEventListener("input", () => {
 document.querySelectorAll(".nav-item").forEach((item) => {
   item.addEventListener("click", async () => {
     const view = item.dataset.view;
-    setActiveNav(view);
+    setRoute(view);
     closeDrawer();
     if (view === "chat") {
       els.promptInput.focus();
@@ -762,7 +822,6 @@ document.querySelectorAll(".nav-item").forEach((item) => {
       els.scope.focus();
     } else if (view === "qa") {
       await loadPublicState();
-      showSystemMessage("当前已沉淀 QA：" + els.qaCount.textContent + "。");
     }
   });
 });

@@ -53,29 +53,6 @@ export function indexHtml() {
           </button>
         </nav>
 
-        <section class="usage-card" id="scopeCard" aria-label="知识范围">
-          <strong>知识范围</strong>
-          <p id="scopeHint">加载当前 Obsidian 范围。</p>
-          <div class="bridge-field">
-            <label for="scope">范围</label>
-            <select id="scope"></select>
-          </div>
-          <div class="bridge-field">
-            <label for="token">API Token</label>
-            <input id="token" placeholder="仅服务端设置后需要" autocomplete="off">
-          </div>
-          <button class="bridge-full-btn secondary" id="reload" type="button">刷新配置</button>
-        </section>
-
-        <section class="usage-card status-card" id="statusCard" aria-label="状态">
-          <strong>运行状态</strong>
-          <div class="status-grid">
-            <span>服务</span><b id="serviceStatus">连接中</b>
-            <span>用户</span><b id="statusUser">未登录</b>
-            <span>QA</span><b id="qaCount">0 条</b>
-          </div>
-        </section>
-
         <div class="sidebar-section-title">本次问答</div>
         <div class="history" id="historyList">
           <div class="history-empty">暂无记录。登录后发送的问题会显示在这里。</div>
@@ -119,65 +96,132 @@ export function indexHtml() {
         </div>
       </header>
 
-      <section class="chat-area" id="chatView">
-        <div class="messages" id="messages">
-          <div class="thread" id="thread">
-            <div class="empty-state" id="emptyState">
-              <div class="welcome">
-                <div class="welcome-mark">OC</div>
-                <h1>今天查询哪个知识库？</h1>
-                <p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p>
-                <div class="prompt-grid">
-                  <button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button">
-                    <strong>概括知识库要点</strong>
-                    <span>从选定范围检索并总结关键信息。</span>
-                  </button>
-                  <button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button">
-                    <strong>带依据问答</strong>
-                    <span>要求回答末尾显示实际使用来源。</span>
-                  </button>
-                  <button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button">
-                    <strong>核查资料缺口</strong>
-                    <span>找不到依据时直接说明需要补充什么。</span>
-                  </button>
-                  <button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button">
-                    <strong>拆解复杂问题</strong>
-                    <span>适合高评分后沉淀成 QA。</span>
-                  </button>
+      <div class="workspace-body">
+        <section class="chat-area is-empty" id="chatView">
+          <div class="messages" id="messages">
+            <div class="thread" id="thread">
+              <div class="empty-state" id="emptyState">
+                <div class="welcome">
+                  <div class="welcome-mark">OC</div>
+                  <h1>今天查询哪个知识库？</h1>
+                  <p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p>
+                  <div class="prompt-grid">
+                    <button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button">
+                      <strong>概括知识库要点</strong>
+                      <span>从选定范围检索并总结关键信息。</span>
+                    </button>
+                    <button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button">
+                      <strong>带依据问答</strong>
+                      <span>要求回答末尾显示实际使用来源。</span>
+                    </button>
+                    <button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button">
+                      <strong>核查资料缺口</strong>
+                      <span>找不到依据时直接说明需要补充什么。</span>
+                    </button>
+                    <button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button">
+                      <strong>拆解复杂问题</strong>
+                      <span>适合高评分后沉淀成 QA。</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="composer-wrap">
-          <form class="composer" id="composerForm">
-            <textarea id="promptInput" rows="1" placeholder="请先登录 Creeperxco 账号"></textarea>
-            <div class="composer-bar">
-              <div class="composer-left">
-                <button class="mini-pill" type="button" id="scopeFocusBtn">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                  <span class="optional">范围</span>
-                </button>
-                <button class="mini-pill" type="button" id="stateBtn">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  <span class="optional">QA</span>
-                </button>
+          <div class="composer-wrap">
+            <form class="composer" id="composerForm">
+              <textarea id="promptInput" rows="1" placeholder="请先登录 Creeperxco 账号"></textarea>
+              <div class="composer-bar">
+                <div class="composer-left">
+                  <button class="mini-pill" type="button" id="scopeFocusBtn">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span class="optional">范围</span>
+                  </button>
+                  <button class="mini-pill" type="button" id="stateBtn">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span class="optional">QA</span>
+                  </button>
+                </div>
+                <div class="composer-right">
+                  <button class="mini-pill" type="button" id="policyBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="policyMenu">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18M5 8h14M7 16h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                    <span class="optional">规则</span>
+                  </button>
+                  <button class="send-btn" type="submit" id="sendBtn" aria-label="发送" disabled>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
               </div>
-              <div class="composer-right">
-                <button class="mini-pill" type="button" id="policyBtn">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18M5 8h14M7 16h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                  <span class="optional">规则</span>
-                </button>
-                <button class="send-btn" type="submit" id="sendBtn" aria-label="发送" disabled>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-              </div>
+            </form>
+            <div class="policy-menu" id="policyMenu" role="menu" hidden>
+              <strong>回答规则</strong>
+              <p>网页只调用 Obsidian Bridge；Bridge 继续委托 codex-ai-agent.bridgeAsk()。</p>
+              <p>检索范围以当前选择为准，QA 只写回当前范围。</p>
+              <p>回答必须列出依据；证据不足时直接说明缺口。</p>
             </div>
-          </form>
-          <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂回答会沉淀为 QA。</div>
-        </div>
-      </section>
+            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，高评分复杂回答会沉淀为 QA。</div>
+          </div>
+        </section>
+
+        <section class="route-panel" id="scopePanel" hidden aria-label="知识范围页面">
+          <div class="route-inner">
+            <button class="route-back" id="scopeBackBtn" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              返回聊天
+            </button>
+            <div class="route-hero">
+              <span class="route-kicker">Scope</span>
+              <h1>知识范围</h1>
+              <p id="scopeHint">加载当前 Obsidian 范围。</p>
+            </div>
+            <div class="route-grid">
+              <section class="route-card">
+                <h2>当前范围</h2>
+                <div class="bridge-field">
+                  <label for="scope">范围</label>
+                  <select id="scope"></select>
+                </div>
+                <div class="bridge-field">
+                  <label for="token">API Token</label>
+                  <input id="token" placeholder="仅服务端设置后需要" autocomplete="off">
+                </div>
+                <button class="bridge-full-btn secondary" id="reload" type="button">刷新配置</button>
+              </section>
+              <section class="route-card">
+                <h2>运行状态</h2>
+                <div class="status-grid">
+                  <span>服务</span><b id="serviceStatus">连接中</b>
+                  <span>用户</span><b id="statusUser">未登录</b>
+                  <span>QA</span><b id="qaCount">0 条</b>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section class="route-panel" id="qaPanel" hidden aria-label="QA 沉淀页面">
+          <div class="route-inner">
+            <button class="route-back" id="qaBackBtn" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              返回聊天
+            </button>
+            <div class="route-hero">
+              <span class="route-kicker">QA Memory</span>
+              <h1>QA 沉淀</h1>
+              <p>4 星以上且复杂度达标的回答会写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
+            </div>
+            <section class="route-card">
+              <div class="qa-summary">
+                <span>已沉淀</span>
+                <strong id="qaPanelCount">0 条</strong>
+              </div>
+              <div class="qa-list" id="qaList">
+                <div class="qa-empty">暂无 QA 记录。</div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 

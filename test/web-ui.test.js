@@ -41,6 +41,47 @@ test("sidebar keeps one account entry and supports collapsed icon rail", () => {
   assert.match(styles, /app-shell\.sidebar-collapsed \.sidebar-footer/);
 });
 
+test("knowledge scope controls live in a route page instead of a permanent sidebar card", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.doesNotMatch(html, /id="scopeCard"/);
+  assert.match(html, /id="scopePanel"/);
+  assert.match(html, /id="scopeBackBtn"/);
+  assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
+  assert.match(js, /scopePanel: document\.getElementById\("scopePanel"\)/);
+  assert.match(js, /setRoute\("scope"\)/);
+});
+
+test("composer policy control opens a menu instead of writing a chat message", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.match(html, /id="policyBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
+  assert.match(html, /id="policyMenu"[^>]*role="menu"[^>]*hidden/);
+  assert.match(js, /function togglePolicyMenu/);
+  assert.doesNotMatch(js, /policyBtn\.addEventListener\("click", \(\) => \{\s*showSystemMessage/s);
+});
+
+test("empty home view is fixed height and only message threads scroll after chat starts", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /class="chat-area is-empty" id="chatView"/);
+  assert.match(js, /chatView\.classList\.add\("is-empty"\)/);
+  assert.match(js, /chatView\.classList\.remove\("is-empty"\)/);
+  assert.match(styles, /\.chat-area\.is-empty \.messages\s*\{[^}]*overflow: hidden;/s);
+});
+
+test("theme exposes visible Claude-like warm orange accents", () => {
+  const styles = stylesCss();
+
+  assert.match(styles, /--claude-orange:\s*#d97745/);
+  assert.match(styles, /--claude-orange-soft/);
+  assert.match(styles, /background:\s*linear-gradient\(135deg, var\(--claude-orange\)/);
+});
+
 test("web UI declares every DOM id used by the app shell", () => {
   const html = indexHtml();
   const js = appJs();
