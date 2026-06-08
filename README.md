@@ -9,8 +9,9 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local web UI and API at `http://127.0.0.1:43110`.
 - Scope-restricted Markdown retrieval.
 - SSE streaming for long Codex answers.
-- Desktop-prototype-based full-height chat workspace with a scoped sidebar, inline local login/register, and internal chat scrolling.
-- Local user sessions via `X-Bridge-Session`; asking and rating require a logged-in local user.
+- Desktop-prototype-based full-height chat workspace with a scoped sidebar, Sub2/Creeperxco-backed login/register, account management, and internal chat scrolling.
+- Local bridge sessions via `X-Bridge-Session`; asking and rating require a logged-in Sub2/Creeperxco user.
+- Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
 - Five-star answer rating.
 - QA capture for answers rated at least 4 stars and above the configured complexity threshold.
 - QA Markdown rotation at 4 MB per file.
@@ -78,9 +79,13 @@ GET  /api/health
 GET  /api/auth/me
 POST /api/auth/register
 POST /api/auth/login
+POST /api/auth/send-verify-code
+POST /api/auth/login/2fa
 POST /api/auth/logout
 GET  /api/settings
 GET  /api/state
+GET  /api/admin/users
+PUT  /api/admin/users/:id/permissions
 POST /api/ask/stream
 POST /api/rate
 ```
@@ -97,7 +102,9 @@ Logged-in web users are tracked separately with:
 X-Bridge-Session: <local-session-token>
 ```
 
-The API token protects the local service; the user session identifies who asked or rated an answer. This keeps trust scoring meaningful instead of relying on an editable username field.
+The API token protects the local service; the user session identifies which Sub2 user asked or rated an answer. This keeps trust scoring meaningful instead of relying on an editable username field.
+
+Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `owner`. Admin users always have access to every configured scope. Ordinary users keep full access until an admin saves an explicit scope list for them; after that, asking and QA write-back are restricted to the saved scopes.
 
 ## Safety
 
@@ -107,4 +114,4 @@ The API token protects the local service; the user session identifies who asked 
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
 - QA write-back is done by the plugin itself after user rating, inside the selected scope only.
-- Local account passwords are stored in plugin data as salted `pbkdf2_sha256` hashes.
+- Login, registration, verification codes, 2FA challenges, and admin roles are delegated to Sub2/Creeperxco. The bridge stores only local session metadata, Sub2 user snapshots, ratings, trust, QA records, and optional per-user scope permissions.

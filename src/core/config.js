@@ -54,6 +54,7 @@ export function createDefaultState() {
     sessions: {},
     messages: {},
     qaRecords: {},
+    userPermissions: {},
   };
 }
 
@@ -82,6 +83,7 @@ export function mergePluginData(data = {}) {
       sessions: { ...(data.state?.sessions || {}) },
       messages: { ...(data.state?.messages || {}) },
       qaRecords: { ...(data.state?.qaRecords || {}) },
+      userPermissions: { ...(data.state?.userPermissions || {}) },
     },
   };
 }

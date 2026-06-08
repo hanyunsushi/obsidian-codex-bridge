@@ -10,6 +10,8 @@ const state = {
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
   messages: [],
+  adminUsers: [],
+  adminScopes: [],
   authMode: "login",
   pending2FA: null,
   route: "chat",
@@ -20,6 +22,7 @@ const els = {
   chatView: document.getElementById("chatView"),
   scopePanel: document.getElementById("scopePanel"),
   qaPanel: document.getElementById("qaPanel"),
+  accountsPanel: document.getElementById("accountsPanel"),
   sidebar: document.getElementById("sidebar"),
   scrim: document.getElementById("scrim"),
   collapseBtn: document.getElementById("collapseBtn"),
@@ -51,12 +54,15 @@ const els = {
   shareBtn: document.getElementById("shareBtn"),
   scopeBackBtn: document.getElementById("scopeBackBtn"),
   qaBackBtn: document.getElementById("qaBackBtn"),
+  accountsBackBtn: document.getElementById("accountsBackBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
   token: document.getElementById("token"),
   reload: document.getElementById("reload"),
   qaPanelCount: document.getElementById("qaPanelCount"),
   qaList: document.getElementById("qaList"),
+  accountsList: document.getElementById("accountsList"),
+  accountsReloadBtn: document.getElementById("accountsReloadBtn"),
   authForm: document.getElementById("authForm"),
   authTitle: document.getElementById("authTitle"),
   loginEmail: document.getElementById("loginEmail"),
@@ -140,18 +146,27 @@ function setActiveNav(view) {
   });
 }
 
+function isCurrentUserAdmin() {
+  const role = String(state.user?.role || "").trim().toLowerCase();
+  return state.user?.isAdmin === true || role === "admin" || role === "administrator" || role === "owner";
+}
+
 function setRoute(view) {
-  const next = view === "scope" || view === "qa" ? view : "chat";
+  let next = view === "scope" || view === "qa" || view === "accounts" ? view : "chat";
+  if (next === "accounts" && !isCurrentUserAdmin()) next = "chat";
   state.route = next;
   setActiveNav(next);
   els.chatView.hidden = next !== "chat";
   els.scopePanel.hidden = next !== "scope";
   els.qaPanel.hidden = next !== "qa";
+  els.accountsPanel.hidden = next !== "accounts";
   closeMenus();
   if (next === "scope") {
     els.topTitle.textContent = "知识范围";
   } else if (next === "qa") {
     els.topTitle.textContent = "QA 沉淀";
+  } else if (next === "accounts") {
+    els.topTitle.textContent = "账号管理";
   } else {
     updateScopeHint();
   }
@@ -174,10 +189,29 @@ function updateCollapseLabel() {
 async function loadSettings() {
   setStatus("连接中");
   state.settings = await api("/api/settings");
+  renderScopeOptions();
+  setStatus("就绪", "status");
+}
+
+function renderScopeOptions() {
   els.scope.innerHTML = "";
   els.modelMenu.innerHTML = "";
 
-  for (const scope of state.settings.scopes || []) {
+  const scopes = visibleScopes();
+  const previousScopeId = els.scope.value;
+  if (!scopes.length) {
+    els.scope.disabled = true;
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "暂无可访问范围";
+    els.scope.appendChild(option);
+    els.modelMenu.innerHTML = '<div class="model-empty">暂无可访问范围</div>';
+    updateScopeHint();
+    return;
+  }
+
+  els.scope.disabled = false;
+  for (const scope of scopes) {
     const option = document.createElement("option");
     option.value = scope.id;
     option.textContent = scope.label || scope.id;
@@ -198,8 +232,16 @@ async function loadSettings() {
     els.modelMenu.appendChild(menuOption);
   }
 
+  els.scope.value = scopes.some((scope) => scope.id === previousScopeId) ? previousScopeId : scopes[0].id;
   updateScopeHint();
-  setStatus("就绪", "status");
+}
+
+function visibleScopes() {
+  const scopes = state.settings?.scopes || [];
+  if (!state.user) return scopes;
+  if (!Array.isArray(state.user.allowedScopeIds)) return scopes;
+  const allowed = new Set(state.user.allowedScopeIds);
+  return scopes.filter((scope) => allowed.has(scope.id));
 }
 
 async function loadPublicState() {
@@ -241,7 +283,13 @@ function renderQaList(records) {
 
 function updateScopeHint() {
   const scope = state.settings?.scopes.find((item) => item.id === els.scope.value);
-  if (!scope) return;
+  if (!scope) {
+    els.scopeHint.textContent = state.user ? "当前账号暂无可访问知识范围，请联系管理员。" : "登录后按账号权限显示可访问范围。";
+    els.currentModel.textContent = "无可用范围";
+    if (state.route === "chat") els.topTitle.textContent = "暂无可访问范围";
+    updateSendState();
+    return;
+  }
   els.scopeHint.textContent = scope.description || scope.path || "";
   els.currentModel.textContent = scope.label || scope.id;
   if (state.route === "chat") els.topTitle.textContent = "范围：" + (scope.label || scope.id);
@@ -275,6 +323,8 @@ function setUser(user) {
     setUserText("未登录", "使用 Creeperxco 账号");
     els.authHint.textContent = "身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。";
     els.statusUser.textContent = "未登录";
+    updateAdminNav();
+    if (state.settings) renderScopeOptions();
     updateSendState();
     return;
   }
@@ -285,7 +335,16 @@ function setUser(user) {
   const detail = "置信度 " + formatTrust(state.user.trust) + " · 评分 " + (state.user.ratings || 0) + " 次";
   setUserText(name, detail);
   els.statusUser.textContent = name;
+  updateAdminNav();
+  if (state.settings) renderScopeOptions();
   updateSendState();
+}
+
+function updateAdminNav() {
+  document.querySelectorAll(".admin-only").forEach((item) => {
+    item.hidden = !isCurrentUserAdmin();
+  });
+  if (!isCurrentUserAdmin() && state.route === "accounts") setRoute("chat");
 }
 
 function setUserText(name, detail) {
@@ -318,11 +377,16 @@ function positionAccountMenu() {
 
 function updateSendState() {
   const hasText = els.promptInput.value.trim().length > 0;
-  els.sendBtn.disabled = !state.user || !hasText;
+  const hasScope = Boolean(els.scope.value) && !els.scope.disabled;
+  els.sendBtn.disabled = !state.user || !hasText || !hasScope;
   els.promptInput.placeholder = state.user ? "向 Obsidian Codex 提问..." : "请先登录 Creeperxco 账号";
-  els.composerNote.textContent = state.user
-    ? "回答会显示来源；4 星以上且复杂度达标的回答会写入当前范围 QA。"
-    : "请先登录 Creeperxco 账号；身份用于评分可信度和 QA 沉淀。";
+  if (!state.user) {
+    els.composerNote.textContent = "请先登录 Creeperxco 账号；身份用于评分可信度和 QA 沉淀。";
+  } else if (!hasScope) {
+    els.composerNote.textContent = "当前账号暂无可访问知识范围，请联系管理员分配权限。";
+  } else {
+    els.composerNote.textContent = "回答会显示来源；4 星以上且复杂度达标的回答会写入当前范围 QA。";
+  }
 }
 
 function resizeComposer() {
@@ -624,6 +688,84 @@ async function complete2FA() {
   finishAuth(result);
 }
 
+async function loadAccounts() {
+  if (!isCurrentUserAdmin()) {
+    els.accountsList.innerHTML = '<div class="qa-empty">只有 Sub2 管理员可以管理账号权限。</div>';
+    return;
+  }
+  els.accountsList.innerHTML = '<div class="qa-empty">正在加载用户...</div>';
+  const result = await api("/api/admin/users");
+  state.adminUsers = result.users || [];
+  state.adminScopes = result.scopes || state.settings?.scopes || [];
+  renderAccountsList();
+}
+
+function renderAccountsList() {
+  if (!isCurrentUserAdmin()) {
+    els.accountsList.innerHTML = '<div class="qa-empty">只有 Sub2 管理员可以管理账号权限。</div>';
+    return;
+  }
+  if (!state.adminUsers.length) {
+    els.accountsList.innerHTML = '<div class="qa-empty">暂无用户。用户首次用 Creeperxco 登录后会出现在这里。</div>';
+    return;
+  }
+
+  els.accountsList.innerHTML = "";
+  for (const user of state.adminUsers) {
+    const item = document.createElement("article");
+    item.className = "account-item";
+    item.dataset.userId = user.id;
+    const name = user.displayName || user.loginName || user.id;
+    const meta = [user.loginName || user.email || user.id, user.role || "user"].filter(Boolean).join(" · ");
+    item.innerHTML = '<div class="account-row-head"><div class="account-name"><strong></strong><span></span></div><span class="account-role"></span></div><div class="scope-checks"></div><div class="account-actions"><button class="bridge-full-btn secondary compact-action save-permissions" type="button">保存权限</button><span class="permission-note"></span></div>';
+    item.querySelector("strong").textContent = name;
+    item.querySelector(".account-name span").textContent = meta;
+    item.querySelector(".account-role").textContent = user.isAdmin ? "管理员" : "普通用户";
+
+    const checks = item.querySelector(".scope-checks");
+    const allowed = new Set(user.allowedScopeIds || []);
+    for (const scope of state.adminScopes) {
+      const label = document.createElement("label");
+      label.className = "scope-check";
+      label.innerHTML = '<input type="checkbox"><span></span><small></small>';
+      const input = label.querySelector("input");
+      input.value = scope.id;
+      input.checked = user.isAdmin || allowed.has(scope.id);
+      input.disabled = user.isAdmin;
+      label.querySelector("span").textContent = scope.label || scope.id;
+      label.querySelector("small").textContent = scope.description || scope.path || scope.id;
+      checks.appendChild(label);
+    }
+
+    const save = item.querySelector(".save-permissions");
+    const note = item.querySelector(".permission-note");
+    if (user.isAdmin) {
+      save.disabled = true;
+      note.textContent = "管理员默认拥有全部范围。";
+    } else {
+      note.textContent = user.hasExplicitPermissions ? "已启用显式权限。" : "未单独设置时沿用全部范围。";
+      save.addEventListener("click", async () => {
+        const scopeIds = [...checks.querySelectorAll("input:checked")].map((input) => input.value);
+        save.disabled = true;
+        note.textContent = "保存中...";
+        try {
+          const result = await api("/api/admin/users/" + encodeURIComponent(user.id) + "/permissions", {
+            method: "PUT",
+            body: JSON.stringify({ scopeIds }),
+          });
+          state.adminUsers = state.adminUsers.map((itemUser) => itemUser.id === result.user.id ? result.user : itemUser);
+          renderAccountsList();
+        } catch (error) {
+          note.textContent = error.message;
+          save.disabled = false;
+        }
+      });
+    }
+
+    els.accountsList.appendChild(item);
+  }
+}
+
 function openSub2Register() {
   const base = String(state.settings?.sub2?.frontendUrl || "http://127.0.0.1:8080").replace(/\\/+$/, "");
   window.open(base + "/register", "_blank", "noopener,noreferrer");
@@ -797,6 +939,14 @@ els.stateBtn.addEventListener("click", async () => {
 els.policyBtn.addEventListener("click", togglePolicyMenu);
 els.scopeBackBtn.addEventListener("click", () => setRoute("chat"));
 els.qaBackBtn.addEventListener("click", () => setRoute("chat"));
+els.accountsBackBtn.addEventListener("click", () => setRoute("chat"));
+els.accountsReloadBtn.addEventListener("click", async () => {
+  try {
+    await loadAccounts();
+  } catch (error) {
+    els.accountsList.innerHTML = '<div class="qa-empty">' + error.message + '</div>';
+  }
+});
 els.shareBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -822,6 +972,8 @@ document.querySelectorAll(".nav-item").forEach((item) => {
       els.scope.focus();
     } else if (view === "qa") {
       await loadPublicState();
+    } else if (view === "accounts") {
+      await loadAccounts();
     }
   });
 });

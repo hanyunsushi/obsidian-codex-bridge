@@ -13,6 +13,8 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleSettings\(req, res\)/);
   assert.match(source, /return await this\.handleAskStream\(req, res\)/);
   assert.match(source, /return await this\.handleRate\(req, res\)/);
+  assert.match(source, /return await this\.handleAdminUsers\(req, res\)/);
+  assert.match(source, /return await this\.handleAdminUserPermissions\(req, res\)/);
 });
 
 test("auth routes are backed by Sub2 instead of local password handlers", () => {
@@ -24,4 +26,13 @@ test("auth routes are backed by Sub2 instead of local password handlers", () => 
   assert.match(source, /createSub2UserSession/);
   assert.doesNotMatch(source, /createUser\(this\.getState/);
   assert.doesNotMatch(source, /loginUser\(this\.getState/);
+});
+
+test("admin user permission routes require Sub2 admin role and ask requests enforce scope access", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+
+  assert.match(source, /requireAdminUser\(req\)/);
+  assert.match(source, /handleAdminUsers/);
+  assert.match(source, /handleAdminUserPermissions/);
+  assert.match(source, /assertUserCanAccessScope\(\{ user, state: this\.getState\(\), settings, scopeId: scope\.id \}\)/);
 });

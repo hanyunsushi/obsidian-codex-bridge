@@ -9,7 +9,17 @@ import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
-import { createSub2UserSession, deleteSession, findUserBySession, getSession, publicUser } from "./core/users.js";
+import {
+  assertUserCanAccessScope,
+  createSub2UserSession,
+  deleteSession,
+  findUserBySession,
+  getSession,
+  isAdminUser,
+  listUsersForAdmin,
+  publicUser,
+  setUserAllowedScopeIds,
+} from "./core/users.js";
 import { indexHtml } from "./web/index.js";
 import { stylesCss } from "./web/styles.js";
 import { appJs } from "./web/app.js";
@@ -103,6 +113,8 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/auth/logout") return await this.handleAuthLogout(req, res);
       if (req.method === "GET" && url.pathname === "/api/settings") return this.sendJson(res, this.publicSettings());
       if (req.method === "PUT" && url.pathname === "/api/settings") return await this.handleSettings(req, res);
+      if (req.method === "GET" && url.pathname === "/api/admin/users") return await this.handleAdminUsers(req, res);
+      if (req.method === "PUT" && /^\/api\/admin\/users\/[^/]+\/permissions$/.test(url.pathname)) return await this.handleAdminUserPermissions(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
@@ -128,8 +140,14 @@ class ObsidianCodexBridgePlugin extends Plugin {
     return user;
   }
 
+  requireAdminUser(req) {
+    const user = this.requireRequestUser(req);
+    if (!isAdminUser(user)) throw Object.assign(new Error("Admin permission required."), { status: 403 });
+    return user;
+  }
+
   async handleAuthMe(req, res) {
-    this.sendJson(res, { user: publicUser(this.getRequestUser(req)) });
+    this.sendJson(res, { user: this.publicRequestUser(this.getRequestUser(req)) });
   }
 
   async handleAuthRegister(req, res) {
@@ -145,6 +163,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       affCode: body.affCode,
     });
     const result = createSub2UserSession(this.getState(), auth);
+    result.user = this.publicRequestUser(this.getState().users[result.user.id]);
     await this.saveAll();
     this.sendJson(res, result, 201);
   }
@@ -165,6 +184,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       });
     }
     const result = createSub2UserSession(this.getState(), auth);
+    result.user = this.publicRequestUser(this.getState().users[result.user.id]);
     await this.saveAll();
     this.sendJson(res, result);
   }
@@ -177,6 +197,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       totpCode: body.totpCode,
     });
     const result = createSub2UserSession(this.getState(), auth);
+    result.user = this.publicRequestUser(this.getState().users[result.user.id]);
     await this.saveAll();
     this.sendJson(res, result);
   }
@@ -213,12 +234,51 @@ class ObsidianCodexBridgePlugin extends Plugin {
     setTimeout(() => this.restartServerWithNotice(), 30);
   }
 
+  async handleAdminUsers(req, res) {
+    this.requireAdminUser(req);
+    this.sendJson(res, {
+      users: listUsersForAdmin({ state: this.getState(), settings: this.getSettings() }),
+      scopes: this.getSettings().scopes.map((scope) => ({
+        id: scope.id,
+        label: scope.label || scope.id,
+        path: scope.path || "",
+        description: scope.description || "",
+      })),
+    });
+  }
+
+  async handleAdminUserPermissions(req, res) {
+    this.requireAdminUser(req);
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const match = url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/permissions$/);
+    if (!match) throw Object.assign(new Error("Invalid admin permission route."), { status: 404 });
+    const body = await readJson(req);
+    const userId = decodeURIComponent(match[1]);
+    const permission = setUserAllowedScopeIds({
+      state: this.getState(),
+      userId,
+      scopeIds: body.scopeIds,
+      settings: this.getSettings(),
+    });
+    await this.saveAll();
+    const user = this.getState().users[userId];
+    this.sendJson(res, {
+      user: {
+        ...publicUser(user),
+        allowedScopeIds: listUsersForAdmin({ state: this.getState(), settings: this.getSettings() })
+          .find((item) => item.id === userId)?.allowedScopeIds || permission.scopeIds,
+        hasExplicitPermissions: true,
+      },
+    });
+  }
+
   async handleAskStream(req, res) {
     const body = await readJson(req);
     const settings = this.getSettings();
     const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
     const question = String(body.question || "").trim();
     const user = this.requireRequestUser(req);
+    assertUserCanAccessScope({ user, state: this.getState(), settings, scopeId: scope.id });
     const userId = user.id;
     if (!question) throw Object.assign(new Error("Question is required"), { status: 400 });
 
@@ -312,7 +372,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     }
 
     await this.saveAll();
-    this.sendJson(res, { message, user: publicUser(user) });
+    this.sendJson(res, { message, user: this.publicRequestUser(user) });
   }
 
   buildMessage({ userId, scope, question, result, startedAt }) {
@@ -348,6 +408,15 @@ class ObsidianCodexBridgePlugin extends Plugin {
       users: Object.fromEntries(Object.entries(state.users).map(([id, user]) => [id, publicUser(user)])),
       qaRecords: Object.values(state.qaRecords).map(summaryRecord),
       messages: Object.values(state.messages).slice(-50).map(summaryRecord),
+    };
+  }
+
+  publicRequestUser(user) {
+    if (!user) return null;
+    return {
+      ...publicUser(user),
+      allowedScopeIds: listUsersForAdmin({ state: this.getState(), settings: this.getSettings() })
+        .find((item) => item.id === user.id)?.allowedScopeIds || [],
     };
   }
 

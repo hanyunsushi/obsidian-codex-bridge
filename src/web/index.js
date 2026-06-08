@@ -21,7 +21,7 @@ export function indexHtml() {
           <div class="brand-title">Obsidian Codex</div>
         </div>
         <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="折叠侧边栏" title="折叠侧边栏" type="button">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6 3 12l6 6M4 12h17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
       </div>
 
@@ -50,6 +50,10 @@ export function indexHtml() {
           <button class="nav-item" data-view="qa" title="QA 沉淀" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">QA 沉淀</span>
+          </button>
+          <button class="nav-item admin-only" data-view="accounts" title="账号管理" type="button" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 8v-1.2a2.8 2.8 0 0 0-2.8-2.8H16M15.5 3.3a3.5 3.5 0 0 1 0 6.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="nav-text">账号管理</span>
           </button>
         </nav>
 
@@ -217,6 +221,32 @@ export function indexHtml() {
               </div>
               <div class="qa-list" id="qaList">
                 <div class="qa-empty">暂无 QA 记录。</div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="route-panel" id="accountsPanel" hidden aria-label="账号管理页面">
+          <div class="route-inner">
+            <button class="route-back" id="accountsBackBtn" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              返回聊天
+            </button>
+            <div class="route-hero">
+              <span class="route-kicker">Admin</span>
+              <h1>账号管理</h1>
+              <p>Sub2 管理员可为普通用户指定允许访问的知识范围；管理员账号默认拥有全部范围。</p>
+            </div>
+            <section class="route-card">
+              <div class="accounts-toolbar">
+                <div>
+                  <h2>用户权限</h2>
+                  <p>只影响 Bridge 的检索和 QA 写回范围，不修改 Sub2 账号本身。</p>
+                </div>
+                <button class="bridge-full-btn secondary compact-action" id="accountsReloadBtn" type="button">刷新用户</button>
+              </div>
+              <div class="accounts-list" id="accountsList">
+                <div class="qa-empty">管理员登录后可查看用户。</div>
               </div>
             </section>
           </div>

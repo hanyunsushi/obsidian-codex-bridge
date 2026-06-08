@@ -36,9 +36,19 @@ test("sidebar keeps one account entry and supports collapsed icon rail", () => {
   assert.match(html, /data-view="chat"[^>]*title="聊天"/);
   assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
   assert.match(html, /data-view="qa"[^>]*title="QA 沉淀"/);
-  assert.doesNotMatch(html, /data-view="account"/);
+  assert.match(html, /data-view="accounts"[^>]*title="账号管理"/);
   assert.doesNotMatch(html, /<span class="nav-text">用户<\/span>/);
   assert.match(styles, /app-shell\.sidebar-collapsed \.sidebar-footer/);
+});
+
+test("sidebar collapse control uses hamburger icon and is hidden inside mobile drawer", () => {
+  const html = indexHtml();
+  const styles = stylesCss();
+
+  assert.match(html, /id="collapseBtn"[\s\S]*M4 7h16M4 12h16M4 17h16/);
+  assert.doesNotMatch(html, /M9 6 3 12l6 6M4 12h17/);
+  assert.match(styles, /@media \(max-width: 900px\)[\s\S]*\.sidebar \.collapse-btn\s*\{[\s\S]*display: none;/);
+  assert.match(styles, /@media \(max-width: 900px\)[\s\S]*\.sidebar-top\s*\{[\s\S]*grid-template-columns: 42px minmax\(0, 1fr\);/);
 });
 
 test("knowledge scope controls live in a route page instead of a permanent sidebar card", () => {
@@ -51,6 +61,21 @@ test("knowledge scope controls live in a route page instead of a permanent sideb
   assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
   assert.match(js, /scopePanel: document\.getElementById\("scopePanel"\)/);
   assert.match(js, /setRoute\("scope"\)/);
+});
+
+test("account management route lets Sub2 admins manage user scope permissions", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.match(html, /data-view="accounts"[^>]*title="账号管理"/);
+  assert.match(html, /id="accountsPanel"/);
+  assert.match(html, /id="accountsBackBtn"/);
+  assert.match(html, /id="accountsList"/);
+  assert.match(js, /accountsPanel: document\.getElementById\("accountsPanel"\)/);
+  assert.match(js, /accountsList: document\.getElementById\("accountsList"\)/);
+  assert.match(js, /view === "accounts"/);
+  assert.match(js, /\/api\/admin\/users/);
+  assert.match(js, /function renderAccountsList/);
 });
 
 test("composer policy control opens a menu instead of writing a chat message", () => {

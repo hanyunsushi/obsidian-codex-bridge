@@ -1351,6 +1351,138 @@ export function stylesCss() {
       font-size: 12px;
     }
 
+    .model-empty {
+      padding: 12px;
+      color: var(--stone);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .accounts-toolbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .accounts-toolbar p {
+      margin: 6px 0 0;
+      color: var(--olive);
+      line-height: 1.5;
+      font-size: 13px;
+    }
+
+    .compact-action {
+      width: auto;
+      min-height: 34px;
+      padding: 0 12px;
+      white-space: nowrap;
+    }
+
+    .accounts-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .account-item {
+      border-radius: 16px;
+      background: rgba(255,255,255,.54);
+      border: 1px solid var(--border-soft);
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .account-row-head,
+    .account-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .account-name {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+
+    .account-name strong,
+    .account-name span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .account-name strong {
+      color: var(--near-black);
+      font-size: 15px;
+    }
+
+    .account-name span,
+    .permission-note {
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .account-role {
+      flex: 0 0 auto;
+      border-radius: 999px;
+      padding: 5px 9px;
+      background: rgba(201,100,66,.1);
+      color: var(--terracotta);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .scope-checks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+
+    .scope-check {
+      min-width: 0;
+      border-radius: 13px;
+      border: 1px solid var(--border-soft);
+      background: rgba(251,250,246,.62);
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr);
+      gap: 5px 8px;
+      align-items: start;
+    }
+
+    .scope-check input {
+      margin: 2px 0 0;
+      accent-color: var(--terracotta);
+    }
+
+    .scope-check span {
+      color: var(--near-black);
+      font-size: 13px;
+      font-weight: 650;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .scope-check small {
+      grid-column: 2;
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.35;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .app-shell.sidebar-collapsed .brand-title,
     .app-shell.sidebar-collapsed .new-chat-label,
     .app-shell.sidebar-collapsed .nav-text,
@@ -1461,6 +1593,14 @@ export function stylesCss() {
         transform: translateX(0);
       }
 
+      .sidebar-top {
+        grid-template-columns: 42px minmax(0, 1fr);
+      }
+
+      .sidebar .collapse-btn {
+        display: none;
+      }
+
       .app-shell.sidebar-collapsed .brand-title,
       .app-shell.sidebar-collapsed .new-chat-label,
       .app-shell.sidebar-collapsed .nav-text,
@@ -1478,7 +1618,7 @@ export function stylesCss() {
       }
 
       .app-shell.sidebar-collapsed .sidebar-top {
-        grid-template-columns: minmax(0, 1fr) 42px;
+        grid-template-columns: 42px minmax(0, 1fr);
         justify-content: initial;
         padding: 10px 12px;
       }
