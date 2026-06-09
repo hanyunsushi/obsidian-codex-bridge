@@ -82,7 +82,27 @@ async function ensureBucket({ accountId, apiToken, bucket }) {
 }
 
 function putObject({ accountId, apiToken, bucket, key, archive }) {
-  const result = spawnSync("npx", [
+  const npx = resolveExecutable("npx", ["/usr/local/bin/npx", "/opt/homebrew/bin/npx"]);
+  const result = spawnSync(npx, wranglerPutArgs({ bucket, key, archive }), {
+    stdio: "pipe",
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: guiSafePath(),
+      CLOUDFLARE_ACCOUNT_ID: accountId,
+      CLOUDFLARE_API_TOKEN: apiToken,
+    },
+  });
+  if (result.error) {
+    throw Object.assign(new Error(`Failed to start Wrangler via ${npx}: ${result.error.message}`), { status: 500 });
+  }
+  if (result.status !== 0) {
+    throw Object.assign(new Error(String(result.stderr || result.stdout || "Failed to upload backup archive to R2.").trim()), { status: 500 });
+  }
+}
+
+export function wranglerPutArgs({ bucket, key, archive }) {
+  return [
     "--yes",
     "wrangler",
     "r2",
@@ -91,17 +111,37 @@ function putObject({ accountId, apiToken, bucket, key, archive }) {
     `${bucket}/${key}`,
     "--file",
     archive,
-  ], {
-    stdio: "pipe",
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      CLOUDFLARE_ACCOUNT_ID: accountId,
-      CLOUDFLARE_API_TOKEN: apiToken,
-    },
-  });
-  if (result.status !== 0) {
-    throw Object.assign(new Error(String(result.stderr || result.stdout || "Failed to upload backup archive to R2.").trim()), { status: 500 });
+    "--remote",
+  ];
+}
+
+export function resolveExecutable(command, candidates = []) {
+  if (path.isAbsolute(command) && canExecute(command)) return command;
+  for (const dir of String(process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    const candidate = path.join(dir, command);
+    if (canExecute(candidate)) return candidate;
+  }
+  for (const candidate of candidates) {
+    if (canExecute(candidate)) return candidate;
+  }
+  return command;
+}
+
+function guiSafePath() {
+  const parts = [
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+    ...String(process.env.PATH || "").split(path.delimiter),
+  ].filter(Boolean);
+  return [...new Set(parts)].join(path.delimiter);
+}
+
+function canExecute(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
 }
 

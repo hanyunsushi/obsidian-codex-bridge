@@ -176,7 +176,7 @@ The script packages:
 - `dev/obsidian-codex-bridge.md`
 - `repo/HEAD`
 
-It ensures the R2 bucket exists, then uploads an archive under `obsidian-codex-bridge/<timestamp>/`. `npm run backup:cf -- --dry-run` validates local backup packaging without touching Cloudflare.
+It ensures the R2 bucket exists, then uploads an archive under `obsidian-codex-bridge/<timestamp>/` with Wrangler `--remote`. `npm run backup:cf -- --dry-run` validates local backup packaging without touching Cloudflare. The backend resolves common macOS `npx` locations explicitly so Obsidian's GUI launch environment does not need to inherit the user's shell PATH.
 
 ## Safety
 
