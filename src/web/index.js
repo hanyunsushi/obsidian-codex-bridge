@@ -59,6 +59,10 @@ export function indexHtml() {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 8v-1.2a2.8 2.8 0 0 0-2.8-2.8H16M15.5 3.3a3.5 3.5 0 0 1 0 6.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">账号管理</span>
           </button>
+          <button class="nav-item admin-only" data-view="backup" title="灾备" type="button" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="nav-text">灾备</span>
+          </button>
         </nav>
 
         <div class="sidebar-section-title">历史问答</div>
@@ -314,6 +318,62 @@ export function indexHtml() {
                 <div class="qa-empty">管理员登录后可查看用户。</div>
               </div>
             </section>
+          </div>
+        </section>
+
+        <section class="route-panel" id="backupPanel" hidden aria-label="灾备页面">
+          <div class="route-inner">
+            <button class="route-back" id="backupBackBtn" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              返回聊天
+            </button>
+            <div class="route-hero">
+              <span class="route-kicker">Cloudflare R2</span>
+              <h1>灾备</h1>
+              <p>Sub2 管理员可在后端保存 Cloudflare R2 配置并手动执行 Bridge 运行快照备份。</p>
+            </div>
+            <div class="route-grid backup-grid">
+              <section class="route-card">
+                <h2>R2 配置</h2>
+                <form id="backupForm" class="backup-form">
+                  <div class="bridge-field">
+                    <label for="backupAccountId">Cloudflare Account ID</label>
+                    <input id="backupAccountId" autocomplete="off" placeholder="账户 ID">
+                  </div>
+                  <div class="bridge-field">
+                    <label for="backupBucket">R2 Bucket</label>
+                    <input id="backupBucket" autocomplete="off" placeholder="obsidian-codex-bridge-backup">
+                  </div>
+                  <div class="bridge-field">
+                    <label for="backupApiToken">API Token</label>
+                    <input id="backupApiToken" type="password" autocomplete="off" placeholder="留空则不修改 Keychain 中的 Token">
+                  </div>
+                  <label class="backup-clear-token">
+                    <input id="backupClearToken" type="checkbox">
+                    <span>清除已保存 Token</span>
+                  </label>
+                  <div class="bridge-field">
+                    <label for="backupRepoPath">项目仓库路径</label>
+                    <input id="backupRepoPath" autocomplete="off" placeholder="/Users/hinaw/obsidian-codex-bridge">
+                  </div>
+                  <button class="bridge-full-btn" id="backupSaveBtn" type="submit">保存灾备配置</button>
+                  <div class="backup-status" id="backupStatus">管理员登录后加载配置。</div>
+                </form>
+              </section>
+              <section class="route-card">
+                <div class="accounts-toolbar">
+                  <div>
+                    <h2>执行备份</h2>
+                    <p>先 dry-run 检查清单；确认无误后再上传到 R2。</p>
+                  </div>
+                </div>
+                <div class="backup-actions">
+                  <button class="bridge-full-btn secondary" id="backupDryRunBtn" type="button">Dry-run 检查</button>
+                  <button class="bridge-full-btn" id="backupRunBtn" type="button">立即备份到 R2</button>
+                </div>
+                <pre class="backup-result" id="backupResult">等待执行。</pre>
+              </section>
+            </div>
           </div>
         </section>
       </div>

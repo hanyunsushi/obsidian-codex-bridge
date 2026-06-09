@@ -1702,6 +1702,63 @@ export function stylesCss() {
       white-space: nowrap;
     }
 
+    .route-grid.backup-grid {
+      grid-template-columns: minmax(320px, .9fr) minmax(0, 1.1fr);
+    }
+
+    .backup-form {
+      display: grid;
+      gap: 10px;
+    }
+
+    .backup-clear-token {
+      min-height: 34px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--olive);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .backup-clear-token input {
+      accent-color: var(--terracotta);
+    }
+
+    .backup-status {
+      min-height: 18px;
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .backup-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .backup-actions .bridge-full-btn:disabled {
+      opacity: .56;
+      cursor: wait;
+    }
+
+    .backup-result {
+      min-height: 220px;
+      margin: 14px 0 0;
+      border-radius: 16px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255,255,255,.56);
+      color: var(--charcoal);
+      padding: 14px;
+      white-space: pre-wrap;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
     .app-shell.sidebar-collapsed .brand-title,
     .app-shell.sidebar-collapsed .new-chat-label,
     .app-shell.sidebar-collapsed .nav-text,
@@ -1896,7 +1953,8 @@ export function stylesCss() {
       }
 
       .route-grid,
-      .route-grid.triage-grid {
+      .route-grid.triage-grid,
+      .route-grid.backup-grid {
         grid-template-columns: 1fr;
       }
     }
@@ -1987,7 +2045,8 @@ export function stylesCss() {
       }
 
       .triage-two,
-      .triage-promote {
+      .triage-promote,
+      .backup-actions {
         grid-template-columns: 1fr;
       }
 

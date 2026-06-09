@@ -79,6 +79,32 @@ test("account management route lets Sub2 admins manage user scope permissions", 
   assert.match(js, /function renderAccountsList/);
 });
 
+test("backup route lets Sub2 admins configure and run Cloudflare R2 backups", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /data-view="backup"[^>]*title="灾备"/);
+  assert.match(html, /id="backupPanel"/);
+  assert.match(html, /id="backupBackBtn"/);
+  assert.match(html, /id="backupForm"/);
+  assert.match(html, /id="backupAccountId"/);
+  assert.match(html, /id="backupBucket"/);
+  assert.match(html, /id="backupApiToken"/);
+  assert.match(html, /id="backupRepoPath"/);
+  assert.match(html, /id="backupSaveBtn"/);
+  assert.match(html, /id="backupDryRunBtn"/);
+  assert.match(html, /id="backupRunBtn"/);
+  assert.match(js, /backupPanel: document\.getElementById\("backupPanel"\)/);
+  assert.match(js, /view === "backup"/);
+  assert.match(js, /\/api\/admin\/backup/);
+  assert.match(js, /\/api\/admin\/backup\/run/);
+  assert.match(js, /function loadBackupSettings/);
+  assert.match(js, /function runBackup/);
+  assert.match(js, /clearToken/);
+  assert.match(styles, /\.backup-result/);
+});
+
 test("knowledge triage route has a dedicated agent UI and admin confirmation flow", () => {
   const html = indexHtml();
   const js = appJs();

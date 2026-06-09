@@ -2,6 +2,7 @@ import { Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import http from "node:http";
 import crypto from "node:crypto";
 import path from "node:path";
+import { runCloudflareBackup } from "./cloudflare-backup.js";
 import { mergeSettings } from "./core/config.js";
 import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
@@ -14,6 +15,7 @@ import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./c
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, resolvePromotionTarget } from "./core/triage.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
+import { deleteSecret, readSecret, writeSecret } from "./secret-store.js";
 import {
   assertUserCanAccessScope,
   createSub2UserSession,
@@ -136,6 +138,9 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "PUT" && url.pathname === "/api/settings") return await this.handleSettings(req, res);
       if (req.method === "GET" && url.pathname === "/api/admin/users") return await this.handleAdminUsers(req, res);
       if (req.method === "PUT" && /^\/api\/admin\/users\/[^/]+\/permissions$/.test(url.pathname)) return await this.handleAdminUserPermissions(req, res);
+      if (req.method === "GET" && url.pathname === "/api/admin/backup") return this.handleAdminBackup(req, res);
+      if (req.method === "PUT" && url.pathname === "/api/admin/backup") return await this.handleAdminBackupSettings(req, res);
+      if (req.method === "POST" && url.pathname === "/api/admin/backup/run") return await this.handleAdminBackupRun(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "GET" && url.pathname === "/api/history") return this.handleHistory(req, res);
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
@@ -297,6 +302,65 @@ class ObsidianCodexBridgePlugin extends Plugin {
         hasExplicitPermissions: true,
       },
     });
+  }
+
+  handleAdminBackup(req, res) {
+    this.requireAdminUser(req);
+    const settings = this.getSettings().cloudflareBackup;
+    const token = readSecret({ service: settings.keychainService });
+    this.sendJson(res, {
+      accountId: settings.accountId || "",
+      bucket: settings.bucket || "",
+      repoPath: settings.repoPath || "",
+      hasToken: Boolean(token),
+      keychainService: settings.keychainService,
+    });
+  }
+
+  async handleAdminBackupSettings(req, res) {
+    this.requireAdminUser(req);
+    const body = await readJson(req);
+    const current = this.getSettings().cloudflareBackup;
+    const next = {
+      ...current,
+      accountId: String(body.accountId || "").trim(),
+      bucket: String(body.bucket || current.bucket || "obsidian-codex-bridge-backup").trim(),
+      repoPath: String(body.repoPath || current.repoPath || "/Users/hinaw/obsidian-codex-bridge").trim(),
+    };
+    if (!next.bucket) throw Object.assign(new Error("Backup bucket is required."), { status: 400 });
+    if (String(body.apiToken || "").trim()) {
+      writeSecret({ service: current.keychainService, value: String(body.apiToken).trim() });
+    }
+    if (body.clearToken === true) {
+      deleteSecret({ service: current.keychainService });
+    }
+    this.data.settings = mergeSettings({ ...this.getSettings(), cloudflareBackup: next });
+    await this.saveAll();
+    const token = readSecret({ service: next.keychainService });
+    this.sendJson(res, {
+      accountId: next.accountId,
+      bucket: next.bucket,
+      repoPath: next.repoPath,
+      hasToken: Boolean(token),
+      keychainService: next.keychainService,
+    });
+  }
+
+  async handleAdminBackupRun(req, res) {
+    this.requireAdminUser(req);
+    const body = await readJson(req);
+    const settings = this.getSettings().cloudflareBackup;
+    const apiToken = readSecret({ service: settings.keychainService });
+    const result = await runCloudflareBackup({
+      accountId: settings.accountId,
+      apiToken,
+      bucket: settings.bucket,
+      vaultRoot: this.getVaultRoot(),
+      repoPath: settings.repoPath,
+      dryRun: body.dryRun === true,
+      keepLocal: false,
+    });
+    this.sendJson(res, result);
   }
 
   async handleAskStream(req, res) {

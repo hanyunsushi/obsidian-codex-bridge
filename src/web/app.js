@@ -13,6 +13,7 @@ const state = {
   triageRecords: [],
   adminUsers: [],
   adminScopes: [],
+  backupSettings: null,
   authMode: "login",
   pending2FA: null,
   route: "chat",
@@ -25,6 +26,7 @@ const els = {
   qaPanel: document.getElementById("qaPanel"),
   triagePanel: document.getElementById("triagePanel"),
   accountsPanel: document.getElementById("accountsPanel"),
+  backupPanel: document.getElementById("backupPanel"),
   sidebar: document.getElementById("sidebar"),
   scrim: document.getElementById("scrim"),
   collapseBtn: document.getElementById("collapseBtn"),
@@ -59,6 +61,7 @@ const els = {
   qaBackBtn: document.getElementById("qaBackBtn"),
   triageBackBtn: document.getElementById("triageBackBtn"),
   accountsBackBtn: document.getElementById("accountsBackBtn"),
+  backupBackBtn: document.getElementById("backupBackBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
   token: document.getElementById("token"),
@@ -77,6 +80,17 @@ const els = {
   triageReloadBtn: document.getElementById("triageReloadBtn"),
   accountsList: document.getElementById("accountsList"),
   accountsReloadBtn: document.getElementById("accountsReloadBtn"),
+  backupForm: document.getElementById("backupForm"),
+  backupAccountId: document.getElementById("backupAccountId"),
+  backupBucket: document.getElementById("backupBucket"),
+  backupApiToken: document.getElementById("backupApiToken"),
+  backupClearToken: document.getElementById("backupClearToken"),
+  backupRepoPath: document.getElementById("backupRepoPath"),
+  backupSaveBtn: document.getElementById("backupSaveBtn"),
+  backupDryRunBtn: document.getElementById("backupDryRunBtn"),
+  backupRunBtn: document.getElementById("backupRunBtn"),
+  backupStatus: document.getElementById("backupStatus"),
+  backupResult: document.getElementById("backupResult"),
   authForm: document.getElementById("authForm"),
   authTitle: document.getElementById("authTitle"),
   loginEmail: document.getElementById("loginEmail"),
@@ -166,8 +180,8 @@ function isCurrentUserAdmin() {
 }
 
 function setRoute(view) {
-  let next = view === "scope" || view === "qa" || view === "triage" || view === "accounts" ? view : "chat";
-  if (next === "accounts" && !isCurrentUserAdmin()) next = "chat";
+  let next = view === "scope" || view === "qa" || view === "triage" || view === "accounts" || view === "backup" ? view : "chat";
+  if ((next === "accounts" || next === "backup") && !isCurrentUserAdmin()) next = "chat";
   state.route = next;
   setActiveNav(next);
   els.chatView.hidden = next !== "chat";
@@ -175,6 +189,7 @@ function setRoute(view) {
   els.qaPanel.hidden = next !== "qa";
   els.triagePanel.hidden = next !== "triage";
   els.accountsPanel.hidden = next !== "accounts";
+  els.backupPanel.hidden = next !== "backup";
   closeMenus();
   if (next === "scope") {
     els.topTitle.textContent = "知识范围";
@@ -184,6 +199,8 @@ function setRoute(view) {
     els.topTitle.textContent = "Knowledge Triage";
   } else if (next === "accounts") {
     els.topTitle.textContent = "账号管理";
+  } else if (next === "backup") {
+    els.topTitle.textContent = "灾备";
   } else {
     updateScopeHint();
   }
@@ -430,7 +447,7 @@ function updateAdminNav() {
   document.querySelectorAll(".admin-only").forEach((item) => {
     item.hidden = !isCurrentUserAdmin();
   });
-  if (!isCurrentUserAdmin() && state.route === "accounts") setRoute("chat");
+  if (!isCurrentUserAdmin() && (state.route === "accounts" || state.route === "backup")) setRoute("chat");
 }
 
 function setUserText(name, detail) {
@@ -938,6 +955,89 @@ function renderAccountsList() {
   }
 }
 
+async function loadBackupSettings() {
+  if (!isCurrentUserAdmin()) {
+    els.backupStatus.textContent = "只有 Sub2 管理员可以配置灾备。";
+    els.backupResult.textContent = "无权限。";
+    return;
+  }
+  els.backupStatus.textContent = "正在加载灾备配置...";
+  const result = await api("/api/admin/backup");
+  state.backupSettings = result;
+  renderBackupSettings();
+}
+
+function renderBackupSettings() {
+  const config = state.backupSettings || {};
+  els.backupAccountId.value = config.accountId || "";
+  els.backupBucket.value = config.bucket || "";
+  els.backupRepoPath.value = config.repoPath || "";
+  els.backupApiToken.value = "";
+  els.backupClearToken.checked = false;
+  els.backupStatus.textContent = [
+    config.hasToken ? "Token 已保存在 macOS Keychain。" : "尚未保存 Token。",
+    config.keychainService ? "Keychain: " + config.keychainService : "",
+  ].filter(Boolean).join(" ");
+}
+
+async function saveBackupSettings() {
+  if (!isCurrentUserAdmin()) throw new Error("只有 Sub2 管理员可以配置灾备。");
+  els.backupSaveBtn.disabled = true;
+  els.backupStatus.textContent = "正在保存...";
+  try {
+    const result = await api("/api/admin/backup", {
+      method: "PUT",
+      body: JSON.stringify({
+        accountId: els.backupAccountId.value.trim(),
+        bucket: els.backupBucket.value.trim(),
+        apiToken: els.backupApiToken.value.trim(),
+        clearToken: els.backupClearToken.checked,
+        repoPath: els.backupRepoPath.value.trim(),
+      }),
+    });
+    state.backupSettings = result;
+    renderBackupSettings();
+    showToast("灾备配置已保存", "success");
+  } finally {
+    els.backupSaveBtn.disabled = false;
+  }
+}
+
+async function runBackup(dryRun) {
+  if (!isCurrentUserAdmin()) throw new Error("只有 Sub2 管理员可以执行灾备。");
+  const button = dryRun ? els.backupDryRunBtn : els.backupRunBtn;
+  const other = dryRun ? els.backupRunBtn : els.backupDryRunBtn;
+  button.disabled = true;
+  other.disabled = true;
+  els.backupResult.textContent = dryRun ? "正在执行 dry-run..." : "正在上传到 Cloudflare R2...";
+  try {
+    const result = await api("/api/admin/backup/run", {
+      method: "POST",
+      body: JSON.stringify({ dryRun }),
+    });
+    els.backupResult.textContent = formatBackupResult(result);
+    showToast(dryRun ? "Dry-run 完成" : "灾备已上传", "success");
+  } finally {
+    button.disabled = false;
+    other.disabled = false;
+  }
+}
+
+function formatBackupResult(result) {
+  const lines = [
+    result.dryRun ? "Dry-run 结果" : "R2 上传结果",
+    "状态: " + (result.ok ? "OK" : "FAILED"),
+    "对象: " + (result.object || "未生成"),
+  ];
+  if (result.archive) lines.push("本地归档: " + result.archive);
+  const files = result.files || [];
+  if (files.length) {
+    lines.push("", "备份清单:");
+    files.forEach((file) => lines.push("- " + file));
+  }
+  return lines.join("\\n");
+}
+
 function openSub2Register() {
   const base = String(state.settings?.sub2?.frontendUrl || "http://127.0.0.1:8080").replace(/\\/+$/, "");
   window.open(base + "/register", "_blank", "noopener,noreferrer");
@@ -1206,6 +1306,7 @@ els.scopeBackBtn.addEventListener("click", () => setRoute("chat"));
 els.qaBackBtn.addEventListener("click", () => setRoute("chat"));
 els.triageBackBtn.addEventListener("click", () => setRoute("chat"));
 els.accountsBackBtn.addEventListener("click", () => setRoute("chat"));
+els.backupBackBtn.addEventListener("click", () => setRoute("chat"));
 els.triageReloadBtn.addEventListener("click", async () => {
   try {
     await loadTriageRecords();
@@ -1218,6 +1319,28 @@ els.accountsReloadBtn.addEventListener("click", async () => {
     await loadAccounts();
   } catch (error) {
     els.accountsList.innerHTML = '<div class="qa-empty">' + error.message + '</div>';
+  }
+});
+els.backupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await saveBackupSettings();
+  } catch (error) {
+    els.backupStatus.textContent = error.message;
+  }
+});
+els.backupDryRunBtn.addEventListener("click", async () => {
+  try {
+    await runBackup(true);
+  } catch (error) {
+    els.backupResult.textContent = error.message;
+  }
+});
+els.backupRunBtn.addEventListener("click", async () => {
+  try {
+    await runBackup(false);
+  } catch (error) {
+    els.backupResult.textContent = error.message;
   }
 });
 els.shareBtn.addEventListener("click", async () => {
@@ -1250,6 +1373,8 @@ document.querySelectorAll(".nav-item").forEach((item) => {
       updateTriageState();
     } else if (view === "accounts") {
       await loadAccounts();
+    } else if (view === "backup") {
+      await loadBackupSettings();
     }
   });
 });

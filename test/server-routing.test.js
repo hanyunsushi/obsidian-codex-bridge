@@ -20,6 +20,9 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleTriagePromote\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUsers\(req, res\)/);
   assert.match(source, /return await this\.handleAdminUserPermissions\(req, res\)/);
+  assert.match(source, /return this\.handleAdminBackup\(req, res\)/);
+  assert.match(source, /return await this\.handleAdminBackupSettings\(req, res\)/);
+  assert.match(source, /return await this\.handleAdminBackupRun\(req, res\)/);
   assert.match(source, /return this\.handleHistory\(req, res\)/);
 });
 
@@ -66,6 +69,30 @@ test("admin user permission routes require Sub2 admin role and ask requests enfo
   assert.match(source, /handleAdminUsers/);
   assert.match(source, /handleAdminUserPermissions/);
   assert.match(source, /assertUserCanAccessScope\(\{ user, state: this\.getState\(\), settings, scopeId: scope\.id \}\)/);
+});
+
+test("cloudflare backup admin routes store token in Keychain and never return it", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const getBackup = source.match(/handleAdminBackup\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleAdminBackupSettings/);
+  const putBackup = source.match(/async handleAdminBackupSettings\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleAdminBackupRun/);
+  const runBackup = source.match(/async handleAdminBackupRun\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleAskStream/);
+
+  assert.match(source, /url\.pathname === "\/api\/admin\/backup"/);
+  assert.match(source, /url\.pathname === "\/api\/admin\/backup\/run"/);
+  assert.ok(getBackup, "handleAdminBackup should exist");
+  assert.ok(putBackup, "handleAdminBackupSettings should exist");
+  assert.ok(runBackup, "handleAdminBackupRun should exist");
+  assert.match(getBackup[0], /this\.requireAdminUser\(req\)/);
+  assert.match(putBackup[0], /this\.requireAdminUser\(req\)/);
+  assert.match(runBackup[0], /this\.requireAdminUser\(req\)/);
+  assert.match(getBackup[0], /readSecret/);
+  assert.match(putBackup[0], /writeSecret/);
+  assert.match(putBackup[0], /deleteSecret/);
+  assert.match(runBackup[0], /runCloudflareBackup/);
+  assert.match(getBackup[0], /hasToken: Boolean\(token\)/);
+  assert.match(putBackup[0], /hasToken: Boolean\(token\)/);
+  assert.doesNotMatch(getBackup[0], /apiToken:/);
+  assert.doesNotMatch(putBackup[0], /apiToken:/);
 });
 
 test("rating records feedback only and QA write-back requires explicit confirmation", () => {

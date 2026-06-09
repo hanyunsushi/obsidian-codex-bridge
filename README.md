@@ -13,6 +13,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Local bridge sessions via `X-Bridge-Session`; asking and rating require a logged-in Sub2/Creeperxco user.
 - Persistent per-user chat history in the sidebar, filtered by the logged-in user and their allowed scopes.
 - Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
+- Sub2 admin users can configure and run Cloudflare R2 disaster backups from the web UI; the R2 token is stored in macOS Keychain, not in vault JSON.
 - Five-star answer rating.
 - User-confirmed QA capture whenever retrieval finds no direct knowledge-base source.
 - Dedicated Knowledge Triage route for inbox-style knowledge capture, with Sub2 admin confirmation for ordinary-user writes and promotions.
@@ -90,6 +91,9 @@ GET  /api/state
 GET  /api/history
 GET  /api/admin/users
 PUT  /api/admin/users/:id/permissions
+GET  /api/admin/backup
+PUT  /api/admin/backup
+POST /api/admin/backup/run
 POST /api/ask/stream
 POST /api/rate
 POST /api/qa/confirm
@@ -144,7 +148,17 @@ The SQLite database has separate tables for `users`, `sessions`, `messages`, `qa
 
 ## Cloudflare Disaster Backup
 
-The project includes an R2 backup script for the live vault runtime state:
+Preferred flow: log in to the web UI as a Sub2 admin, open the sidebar `灾备` route, fill Cloudflare Account ID, R2 bucket, API Token, and repo path, then click `保存灾备配置`. The API token is written to macOS Keychain under `obsidian-codex-bridge-cloudflare-r2`; `data.json` only stores non-secret settings and returns `hasToken`, never the raw token.
+
+The admin route can run `Dry-run 检查` first, then `立即备份到 R2`. These buttons call:
+
+```text
+GET  /api/admin/backup
+PUT  /api/admin/backup
+POST /api/admin/backup/run
+```
+
+The project also keeps a CLI-compatible R2 backup script for maintenance or automation:
 
 ```bash
 cd /Users/hinaw/obsidian-codex-bridge
@@ -160,6 +174,7 @@ The script packages:
 - `.obsidian/plugins/obsidian-codex-bridge/data.json`
 - `.obsidian/community-plugins.json`
 - `dev/obsidian-codex-bridge.md`
+- `repo/HEAD`
 
 It ensures the R2 bucket exists, then uploads an archive under `obsidian-codex-bridge/<timestamp>/`. `npm run backup:cf -- --dry-run` validates local backup packaging without touching Cloudflare.
 
