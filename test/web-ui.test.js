@@ -108,8 +108,10 @@ test("backup route lets Sub2 admins configure and run Cloudflare R2 backups", ()
 test("backup route exposes daily Cloudflare R2 schedule controls", () => {
   const html = indexHtml();
   const js = appJs();
+  const styles = stylesCss();
 
   assert.match(html, /id="backupScheduleEnabled"/);
+  assert.match(html, /class="switch-ui"/);
   assert.match(html, /id="backupScheduleTime"/);
   assert.match(html, /id="backupInstallScheduleBtn"/);
   assert.match(html, /id="backupScheduleInfo"/);
@@ -117,30 +119,37 @@ test("backup route exposes daily Cloudflare R2 schedule controls", () => {
   assert.match(js, /backupScheduleTime: document\.getElementById\("backupScheduleTime"\)/);
   assert.match(js, /\/api\/admin\/backup\/schedule\/install/);
   assert.match(js, /function installBackupSchedule/);
+  assert.match(styles, /\.switch-ui/);
+  assert.match(styles, /\.switch-ui::after/);
+  assert.match(styles, /input:checked \+ \.switch-ui/);
 });
 
-test("knowledge triage route has a dedicated agent UI and admin confirmation flow", () => {
+test("knowledge triage route has a conversational Hermes agent UI and admin confirmation flow", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
 
   assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
   assert.match(html, /id="triagePanel"/);
-  assert.match(html, /id="triageForm"/);
-  assert.match(html, /id="triageContent"/);
-  assert.match(html, /id="triageMaturity"/);
+  assert.match(html, /Hermes 知识分诊/);
+  assert.match(html, /id="triageAgentForm"/);
+  assert.match(html, /id="triageAgentInput"/);
+  assert.match(html, /id="triageAgentThread"/);
   assert.match(html, /id="triageList"/);
   assert.match(html, /id="triageReloadBtn"/);
-  assert.match(html, /收件箱提交/);
+  assert.doesNotMatch(html, /id="triageContent"/);
+  assert.doesNotMatch(html, /id="triageMaturity"/);
   assert.match(js, /triagePanel: document\.getElementById\("triagePanel"\)/);
+  assert.match(js, /triageAgentInput: document\.getElementById\("triageAgentInput"\)/);
   assert.match(js, /view === "triage"/);
   assert.match(js, /\/api\/triage\/records/);
-  assert.match(js, /\/api\/triage\/propose/);
+  assert.match(js, /\/api\/triage\/agent/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/confirm/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/promote/);
-  assert.match(js, /管理员提交后直接写入当前范围 inbox/);
-  assert.match(js, /提交后等待管理员确认写入/);
+  assert.match(js, /Hermes 正在分诊/);
   assert.match(styles, /\.triage-list/);
+  assert.match(styles, /\.triage-agent-thread/);
+  assert.match(styles, /\.triage-agent-message/);
   assert.match(styles, /\.triage-promote/);
 });
 
@@ -189,6 +198,7 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.match(js, /\/api\/qa\/confirm/);
   assert.match(js, /qaSuggestion/);
   assert.match(js, /renderQaSuggestion\(assistant, finalMessage, finalMessage\.qaSuggestion\)/);
+  assert.match(js, /const bubble = messageNode\.querySelector\("\.bubble"\) \|\| messageNode/);
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);

@@ -15,6 +15,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleRate\(req, res\)/);
   assert.match(source, /return await this\.handleQaConfirm\(req, res\)/);
   assert.match(source, /return this\.handleTriageRecords\(req, res\)/);
+  assert.match(source, /return await this\.handleTriageAgent\(req, res\)/);
   assert.match(source, /return await this\.handleTriagePropose\(req, res\)/);
   assert.match(source, /return await this\.handleTriageConfirm\(req, res\)/);
   assert.match(source, /return await this\.handleTriagePromote\(req, res\)/);
@@ -29,19 +30,30 @@ test("route awaits async handlers so errors become HTTP responses", () => {
 
 test("triage routes use Sub2 identity, scope checks, and admin confirmation", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
-  const propose = source.match(/async handleTriagePropose\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleTriageConfirm/);
+  const agent = source.match(/async handleTriageAgent\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleTriagePropose/);
+  const propose = source.match(/async handleTriagePropose\(req, res\) \{[\s\S]*?\n  \}\n\n  createTriageRecord/);
   const confirm = source.match(/async handleTriageConfirm\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleTriagePromote/);
   const promote = source.match(/async handleTriagePromote\(req, res\) \{[\s\S]*?\n  \}\n\n  buildMessage/);
 
+  assert.ok(agent, "handleTriageAgent should exist");
   assert.ok(propose, "handleTriagePropose should exist");
   assert.ok(confirm, "handleTriageConfirm should exist");
   assert.ok(promote, "handleTriagePromote should exist");
   assert.match(source, /url\.pathname === "\/api\/triage\/records"/);
+  assert.match(source, /url\.pathname === "\/api\/triage\/agent"/);
   assert.match(source, /url\.pathname === "\/api\/triage\/propose"/);
+  assert.match(agent[0], /this\.requireRequestUser\(req\)/);
+  assert.match(agent[0], /assertUserCanAccessScope/);
+  assert.match(agent[0], /buildTriageAgentQuestion/);
+  assert.match(agent[0], /askWithCodexAgent/);
+  assert.match(agent[0], /parseTriageAgentDecision/);
+  assert.match(agent[0], /normalizeTriageAgentDecision/);
+  assert.match(agent[0], /this\.createTriageRecord/);
   assert.match(propose[0], /this\.requireRequestUser\(req\)/);
   assert.match(propose[0], /assertUserCanAccessScope/);
-  assert.match(propose[0], /isAdminUser\(user\) \? "written" : "pending_write"/);
-  assert.match(propose[0], /appendTriageInbox/);
+  assert.match(propose[0], /this\.createTriageRecord/);
+  assert.match(source, /isAdminUser\(user\) \? "written" : "pending_write"/);
+  assert.match(source, /appendTriageInbox/);
   assert.match(confirm[0], /this\.requireAdminUser\(req\)/);
   assert.match(confirm[0], /pending_write/);
   assert.match(confirm[0], /pending_promotion/);

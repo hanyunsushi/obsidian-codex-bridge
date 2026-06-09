@@ -70,13 +70,10 @@ const els = {
   reload: document.getElementById("reload"),
   qaPanelCount: document.getElementById("qaPanelCount"),
   qaList: document.getElementById("qaList"),
-  triageForm: document.getElementById("triageForm"),
-  triageContent: document.getElementById("triageContent"),
-  triageTag: document.getElementById("triageTag"),
-  triageMaturity: document.getElementById("triageMaturity"),
-  triageUsage: document.getElementById("triageUsage"),
-  triageSource: document.getElementById("triageSource"),
-  triageSubmit: document.getElementById("triageSubmit"),
+  triageAgentForm: document.getElementById("triageAgentForm"),
+  triageAgentInput: document.getElementById("triageAgentInput"),
+  triageAgentSend: document.getElementById("triageAgentSend"),
+  triageAgentThread: document.getElementById("triageAgentThread"),
   triageStatus: document.getElementById("triageStatus"),
   triageList: document.getElementById("triageList"),
   triageReloadBtn: document.getElementById("triageReloadBtn"),
@@ -502,16 +499,16 @@ function updateSendState() {
 }
 
 function updateTriageState() {
-  const hasText = els.triageContent.value.trim().length > 0;
-  els.triageSubmit.disabled = !state.user || !hasText || !els.scope.value;
+  const hasText = els.triageAgentInput.value.trim().length > 0;
+  els.triageAgentSend.disabled = !state.user || !hasText || !els.scope.value;
   if (!state.user) {
     els.triageStatus.textContent = "请先登录。";
   } else if (!els.scope.value) {
     els.triageStatus.textContent = "当前账号暂无可访问范围。";
   } else if (isCurrentUserAdmin()) {
-    els.triageStatus.textContent = "管理员提交后直接写入当前范围 inbox。";
+    els.triageStatus.textContent = "管理员对话确认后可直接写入当前范围 inbox。";
   } else {
-    els.triageStatus.textContent = "提交后等待管理员确认写入。";
+    els.triageStatus.textContent = "Hermes 整理后会提交管理员确认写入。";
   }
 }
 
@@ -635,7 +632,8 @@ function addRating(node, message) {
   bubble.appendChild(box);
 }
 
-function renderQaSuggestion(bubble, message, suggestion) {
+function renderQaSuggestion(messageNode, message, suggestion) {
+  const bubble = messageNode.querySelector(".bubble") || messageNode;
   bubble.querySelector(".qa-confirm")?.remove();
   if (!suggestion?.canConfirm) return;
 
@@ -1163,31 +1161,47 @@ function showToast(message, kind = "status") {
   }, 1800);
 }
 
-async function submitTriage() {
+function addTriageAgentMessage(role, text, meta = "") {
+  const item = document.createElement("article");
+  item.className = "triage-agent-message " + role;
+  item.innerHTML = '<strong></strong><p></p><small></small>';
+  item.querySelector("strong").textContent = role === "user" ? "你" : "Hermes";
+  item.querySelector("p").textContent = text;
+  const small = item.querySelector("small");
+  if (meta) small.textContent = meta;
+  else small.remove();
+  els.triageAgentThread.appendChild(item);
+  els.triageAgentThread.scrollTo({ top: els.triageAgentThread.scrollHeight, behavior: "smooth" });
+  return item;
+}
+
+async function submitTriageAgent() {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
-  const content = els.triageContent.value.trim();
-  if (!content) return;
-  els.triageSubmit.disabled = true;
-  els.triageStatus.textContent = "提交中...";
-  const result = await api("/api/triage/propose", {
+  const message = els.triageAgentInput.value.trim();
+  if (!message) return;
+  els.triageAgentInput.value = "";
+  els.triageAgentSend.disabled = true;
+  els.triageStatus.textContent = "Hermes 正在分诊...";
+  addTriageAgentMessage("user", message);
+  const pending = addTriageAgentMessage("agent", "正在读取当前范围并整理写入建议...");
+  const result = await api("/api/triage/agent", {
     method: "POST",
     body: JSON.stringify({
       scopeId: els.scope.value,
-      content,
-      tag: els.triageTag.value.trim(),
-      maturity: els.triageMaturity.value,
-      usage: els.triageUsage.value.trim(),
-      source: els.triageSource.value.trim(),
+      message,
     }),
   });
-  els.triageContent.value = "";
-  els.triageUsage.value = "";
-  els.triageSource.value = "";
-  els.triageTag.value = "";
-  els.triageMaturity.value = "raw";
-  els.triageStatus.textContent = result.message || "已提交。";
-  showToast(result.message || "Triage 已提交", "success");
-  await loadTriageRecords();
+  const meta = result.record
+    ? (result.record.status === "written" ? "已写入 inbox" : "已进入管理员确认队列")
+    : "未写入，等待补充";
+  pending.querySelector("p").textContent = result.reply || "已完成分诊。";
+  const small = pending.querySelector("small") || pending.appendChild(document.createElement("small"));
+  small.textContent = meta;
+  els.triageStatus.textContent = meta;
+  if (result.record) {
+    showToast(meta, "success");
+    await loadTriageRecords();
+  }
   updateTriageState();
 }
 
@@ -1302,7 +1316,7 @@ els.promptInput.addEventListener("input", () => {
   resizeComposer();
   updateSendState();
 });
-els.triageContent.addEventListener("input", updateTriageState);
+els.triageAgentInput.addEventListener("input", updateTriageState);
 
 els.composerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1320,12 +1334,13 @@ els.composerForm.addEventListener("submit", async (event) => {
   }
 });
 
-els.triageForm.addEventListener("submit", async (event) => {
+els.triageAgentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    await submitTriage();
+    await submitTriageAgent();
   } catch (error) {
     els.triageStatus.textContent = error.message;
+    addTriageAgentMessage("agent", error.message, "请求失败");
   } finally {
     updateTriageState();
   }

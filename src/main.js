@@ -15,6 +15,7 @@ import { resolveScope } from "./core/scope.js";
 import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./core/sqlite-store.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, resolvePromotionTarget } from "./core/triage.js";
+import { buildTriageAgentQuestion, normalizeTriageAgentDecision, parseTriageAgentDecision } from "./core/triage-agent.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
 import { deleteSecret, readSecret, writeSecret } from "./secret-store.js";
 import {
@@ -149,6 +150,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
       if (req.method === "GET" && url.pathname === "/api/triage/records") return this.handleTriageRecords(req, res);
+      if (req.method === "POST" && url.pathname === "/api/triage/agent") return await this.handleTriageAgent(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/propose") return await this.handleTriagePropose(req, res);
       if (req.method === "POST" && /^\/api\/triage\/[^/]+\/confirm$/.test(url.pathname)) return await this.handleTriageConfirm(req, res);
       if (req.method === "POST" && /^\/api\/triage\/[^/]+\/promote$/.test(url.pathname)) return await this.handleTriagePromote(req, res);
@@ -535,6 +537,54 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, { records, isAdmin: isAdminUser(user) });
   }
 
+  async handleTriageAgent(req, res) {
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const state = this.getState();
+    const user = this.requireRequestUser(req);
+    const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    const input = String(body.message || "").trim();
+    if (!input) throw Object.assign(new Error("Triage agent message is required."), { status: 400 });
+
+    const context = searchMarkdownScope({ scope, question: input, settings });
+    const question = buildTriageAgentQuestion({ input, scope, user, isAdmin: isAdminUser(user) });
+    const result = await askWithCodexAgent({
+      app: this.app,
+      settings,
+      scope,
+      question,
+      context,
+    });
+    const decision = normalizeTriageAgentDecision({
+      decision: parseTriageAgentDecision(result.answer),
+      fallbackReply: result.answer,
+      input,
+      source: `Hermes triage: ${user.displayName || user.loginName || user.id}`,
+    });
+
+    let record = null;
+    if (decision.shouldWrite) {
+      record = this.createTriageRecord({ user, scope, settings, input: decision });
+      if (!state.triageRecords) state.triageRecords = {};
+      state.triageRecords[record.id] = record;
+      await this.saveAll();
+    }
+
+    this.sendJson(res, {
+      reply: decision.reply,
+      decision: {
+        shouldWrite: decision.shouldWrite,
+        tag: decision.tag,
+        maturity: decision.maturity,
+        usage: decision.usage,
+      },
+      record: record ? summaryTriageRecord(record) : null,
+      sources: result.sources || [],
+      provider: result.provider,
+    }, record ? 201 : 200);
+  }
+
   async handleTriagePropose(req, res) {
     const body = await readJson(req);
     const settings = this.getSettings();
@@ -543,14 +593,23 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
     assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
     const input = normalizeTriageInput(body, settings);
+    const record = this.createTriageRecord({ user, scope, settings, input });
+    if (!state.triageRecords) state.triageRecords = {};
+    state.triageRecords[record.id] = record;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "written" ? "已写入收件箱。" : "已提交管理员确认。" }, 201);
+  }
+
+  createTriageRecord({ user, scope, settings, input }) {
     const now = new Date().toISOString();
+    const normalized = normalizeTriageInput(input, settings);
     const record = {
       id: `triage_${crypto.randomUUID()}`,
       userId: user.id,
       userName: user.displayName || user.loginName || user.id,
       scopeId: scope.id,
       status: isAdminUser(user) ? "written" : "pending_write",
-      ...input,
+      ...normalized,
       inboxFile: null,
       promotionTarget: null,
       promotionFile: null,
@@ -564,10 +623,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       record.confirmedAt = now;
     }
 
-    if (!state.triageRecords) state.triageRecords = {};
-    state.triageRecords[record.id] = record;
-    await this.saveAll();
-    this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "written" ? "已写入收件箱。" : "已提交管理员确认。" }, 201);
+    return record;
   }
 
   async handleTriageConfirm(req, res) {

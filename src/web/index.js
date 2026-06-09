@@ -242,41 +242,30 @@ export function indexHtml() {
             </button>
             <div class="route-hero">
               <span class="route-kicker">Knowledge Triage</span>
-              <h1>知识收件箱</h1>
-              <p>碎片内容先进入范围收件箱；普通用户提交后等待管理员确认，管理员提交会直接写入。</p>
+              <h1>Hermes 知识分诊</h1>
+              <p>和独立知识分诊 agent 对话；它会按预设规则判断、整理并提交写入建议。</p>
             </div>
             <div class="route-grid triage-grid">
-              <section class="route-card">
-                <h2>收件箱提交</h2>
-                <form id="triageForm" class="triage-form">
-                  <div class="bridge-field">
-                    <label for="triageContent">内容</label>
-                    <textarea id="triageContent" rows="5" placeholder="需要记录到知识库收件箱的内容"></textarea>
+              <section class="route-card triage-agent-card">
+                <div class="triage-agent-head">
+                  <div class="triage-agent-avatar">H</div>
+                  <div>
+                    <h2>Hermes</h2>
+                    <p>Knowledge Triage Agent</p>
                   </div>
-                  <div class="triage-two">
-                    <div class="bridge-field">
-                      <label for="triageTag">标签</label>
-                      <input id="triageTag" placeholder="#未分类">
-                    </div>
-                    <div class="bridge-field">
-                      <label for="triageMaturity">成熟度</label>
-                      <select id="triageMaturity">
-                        <option value="raw">raw</option>
-                        <option value="observed">observed</option>
-                        <option value="verified">verified</option>
-                      </select>
-                    </div>
+                </div>
+                <div class="triage-agent-thread" id="triageAgentThread" aria-live="polite">
+                  <article class="triage-agent-message agent">
+                    <strong>Hermes</strong>
+                    <p>把需要沉淀的事实、经验、口径或流程发给我。我会判断是否足够写入、整理成 inbox 条目，并交给 Bridge 按权限写入或等待管理员确认。</p>
+                  </article>
+                </div>
+                <form id="triageAgentForm" class="triage-agent-form">
+                  <textarea id="triageAgentInput" rows="3" placeholder="例如：把这段客户问答整理进新沙知识库，后续客服可复用..."></textarea>
+                  <div class="triage-agent-actions">
+                    <span class="triage-status" id="triageStatus">等待输入</span>
+                    <button class="bridge-full-btn" id="triageAgentSend" type="submit">发送给 Hermes</button>
                   </div>
-                  <div class="bridge-field">
-                    <label for="triageUsage">可能用途</label>
-                    <input id="triageUsage" placeholder="后续在哪类问题里复用">
-                  </div>
-                  <div class="bridge-field">
-                    <label for="triageSource">来源</label>
-                    <input id="triageSource" placeholder="用户补充 / 文件名 / 链接">
-                  </div>
-                  <button class="bridge-full-btn" id="triageSubmit" type="submit">提交收件箱</button>
-                  <div class="triage-status" id="triageStatus">等待输入</div>
                 </form>
               </section>
               <section class="route-card">
@@ -361,6 +350,7 @@ export function indexHtml() {
                     <div class="backup-schedule-row">
                       <label class="backup-schedule-toggle">
                         <input id="backupScheduleEnabled" type="checkbox">
+                        <span class="switch-ui" aria-hidden="true"></span>
                         <span>开启</span>
                       </label>
                       <input id="backupScheduleTime" type="time" value="03:00">

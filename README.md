@@ -16,7 +16,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Sub2 admin users can configure and run Cloudflare R2 disaster backups from the web UI; the R2 token is stored in macOS Keychain, not in vault JSON.
 - Five-star answer rating.
 - User-confirmed QA capture whenever retrieval finds no direct knowledge-base source.
-- Dedicated Knowledge Triage route for inbox-style knowledge capture, with Sub2 admin confirmation for ordinary-user writes and promotions.
+- Dedicated Hermes Knowledge Triage agent route for conversational inbox-style knowledge capture, with Sub2 admin confirmation for ordinary-user writes and promotions.
 - QA Markdown rotation at 4 MB per file.
 - Triage inbox Markdown rotation at 4 MB per file.
 - Risk review block when a captured QA answer later drops below the rating threshold.
@@ -98,6 +98,7 @@ POST /api/ask/stream
 POST /api/rate
 POST /api/qa/confirm
 GET  /api/triage/records
+POST /api/triage/agent
 POST /api/triage/propose
 POST /api/triage/:id/confirm
 POST /api/triage/:id/promote
@@ -121,7 +122,7 @@ Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `
 
 `GET /api/history` requires a logged-in bridge session and returns only messages owned by the current Sub2 user, further filtered by the user's current scope permissions. The public `/api/state` response does not expose the recent message list.
 
-Knowledge Triage writes follow the Codex `knowledge-triage` inbox policy. Ordinary users can submit scoped triage records, but those records stay `pending_write` until a Sub2 admin confirms them. If the current user is a Sub2 admin, `POST /api/triage/propose` writes directly to the selected scope inbox. Promotions from inbox material into a formal Markdown target require admin confirmation; admin users can promote directly.
+Knowledge Triage writes follow the Codex `knowledge-triage` inbox policy. The web UI exposes Hermes, a dedicated conversational triage agent. `POST /api/triage/agent` sends the user's message plus scoped retrieval context to `codex-ai-agent`, asks Hermes to return a structured JSON decision, and then lets the bridge perform the actual write or queue action. Ordinary-user writes stay `pending_write` until a Sub2 admin confirms them. If the current user is a Sub2 admin, accepted agent decisions write directly to the selected scope inbox. Promotions from inbox material into a formal Markdown target require admin confirmation; admin users can promote directly.
 
 ## Data Storage
 
@@ -186,5 +187,5 @@ It ensures the R2 bucket exists, then uploads an archive under `obsidian-codex-b
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
 - QA write-back is done by the plugin itself only after retrieval returns a knowledge-gap suggestion and the user confirms it, inside the selected scope only. Rating and complexity thresholds do not control whether the prompt appears.
-- Triage write-back is done by the plugin itself, inside the selected scope only. Ordinary-user writes and all non-admin promotions wait for Sub2 admin confirmation.
+- Triage intelligence is delegated to Hermes through `codex-ai-agent`, but write-back is still done by the plugin itself, inside the selected scope only. Ordinary-user writes and all non-admin promotions wait for Sub2 admin confirmation.
 - Login, registration, verification codes, 2FA challenges, and admin roles are delegated to Sub2/Creeperxco. The bridge stores only local session metadata, Sub2 user snapshots, ratings, trust, QA records, and optional per-user scope permissions.

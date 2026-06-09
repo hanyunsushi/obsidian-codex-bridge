@@ -1487,6 +1487,111 @@ export function stylesCss() {
       gap: 10px;
     }
 
+    .triage-agent-card {
+      min-height: 520px;
+      display: grid;
+      grid-template-rows: auto minmax(220px, 1fr) auto;
+      gap: 14px;
+    }
+
+    .triage-agent-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .triage-agent-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: var(--near-black);
+      color: var(--ivory);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 22px;
+    }
+
+    .triage-agent-head h2 {
+      margin: 0;
+    }
+
+    .triage-agent-head p {
+      margin: 3px 0 0;
+      color: var(--stone);
+      font-size: 12px;
+    }
+
+    .triage-agent-thread {
+      min-height: 0;
+      overflow-y: auto;
+      display: grid;
+      align-content: start;
+      gap: 10px;
+      padding-right: 2px;
+    }
+
+    .triage-agent-message {
+      max-width: 92%;
+      border-radius: 16px;
+      border: 1px solid var(--border-soft);
+      padding: 12px;
+      background: rgba(255,255,255,.58);
+      display: grid;
+      gap: 5px;
+    }
+
+    .triage-agent-message.user {
+      justify-self: end;
+      background: var(--sand);
+      border-bottom-right-radius: 6px;
+    }
+
+    .triage-agent-message.agent {
+      justify-self: start;
+      border-bottom-left-radius: 6px;
+    }
+
+    .triage-agent-message strong {
+      color: var(--near-black);
+      font-size: 13px;
+    }
+
+    .triage-agent-message p {
+      margin: 0;
+      color: var(--charcoal);
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .triage-agent-message small {
+      color: var(--green);
+      font-size: 12px;
+    }
+
+    .triage-agent-form {
+      display: grid;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .triage-agent-form textarea {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    .triage-agent-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+    }
+
     .triage-two {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 150px;
@@ -1748,21 +1853,59 @@ export function stylesCss() {
     }
 
     .backup-schedule-toggle {
-      min-height: 38px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: rgba(251,250,246,.62);
+      min-height: 30px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 0 10px;
+      gap: 7px;
+      padding: 0;
       color: var(--charcoal);
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 650;
     }
 
     .backup-schedule-toggle input {
-      accent-color: var(--terracotta);
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .switch-ui {
+      width: 34px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--sand);
+      border: 1px solid var(--ring);
+      position: relative;
+      transition: background .16s ease, border-color .16s ease;
+    }
+
+    .switch-ui::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--white);
+      box-shadow: rgba(20,20,19,.14) 0 1px 3px;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform .16s ease;
+    }
+
+    .backup-schedule-toggle input:checked + .switch-ui {
+      background: var(--near-black);
+      border-color: var(--near-black);
+    }
+
+    .backup-schedule-toggle input:checked + .switch-ui::after {
+      transform: translateX(14px);
+    }
+
+    .backup-schedule-toggle input:focus-visible + .switch-ui {
+      outline: 3px solid rgba(56, 152, 236, .24);
+      outline-offset: 2px;
     }
 
     .backup-status {
