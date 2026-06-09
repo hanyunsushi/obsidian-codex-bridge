@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { buildLaunchAgentPlist, normalizeBackupSchedule, resolveNodeExecutable } from "../src/backup-scheduler.js";
 import { backupManifest, resolveExecutable, runCloudflareBackup, wranglerPutArgs } from "../src/cloudflare-backup.js";
 
 test("backup manifest includes bridge runtime, plugin settings, enablement, docs, and repo head", () => {
@@ -94,4 +95,62 @@ test("cloudflare backup reports process start failures from wrangler", () => {
 
   assert.match(source, /result\.error/);
   assert.match(source, /Failed to start Wrangler/);
+});
+
+test("cloudflare backup upload does not depend on Obsidian runtime fetch preflight", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/cloudflare-backup.js"), "utf8");
+  const runner = source.match(/export async function runCloudflareBackup[\s\S]*?\n}\n\nexport function backupManifest/);
+
+  assert.ok(runner, "runCloudflareBackup should be present");
+  assert.doesNotMatch(runner[0], /await ensureBucket/);
+  assert.match(runner[0], /putObject/);
+});
+
+test("backup schedule normalizes daily launchd time settings", () => {
+  assert.deepEqual(normalizeBackupSchedule({ enabled: true, time: "03:25" }), {
+    enabled: true,
+    hour: 3,
+    minute: 25,
+  });
+  assert.deepEqual(normalizeBackupSchedule({ enabled: true, hour: 30, minute: -4 }), {
+    enabled: true,
+    hour: 3,
+    minute: 0,
+  });
+});
+
+test("launchd plist runs the repository backup script from saved settings every day", () => {
+  const plist = buildLaunchAgentPlist({
+    label: "com.example.bridge.backup",
+    nodePath: "/usr/local/bin/node",
+    repoPath: "/Users/hinaw/obsidian-codex-bridge",
+    hour: 3,
+    minute: 25,
+    logPath: "/tmp/bridge-backup.log",
+  });
+
+  assert.match(plist, /<key>Label<\/key>\s*<string>com\.example\.bridge\.backup<\/string>/);
+  assert.match(plist, /<string>\/usr\/local\/bin\/node<\/string>/);
+  assert.match(plist, /<string>\/Users\/hinaw\/obsidian-codex-bridge\/scripts\/cloudflare-backup\.mjs<\/string>/);
+  assert.match(plist, /<string>--from-settings<\/string>/);
+  assert.match(plist, /<key>Hour<\/key>\s*<integer>3<\/integer>/);
+  assert.match(plist, /<key>Minute<\/key>\s*<integer>25<\/integer>/);
+  assert.match(plist, /<key>StandardOutPath<\/key>\s*<string>\/tmp\/bridge-backup\.log<\/string>/);
+});
+
+test("backup scheduler resolves a real node binary instead of Obsidian Electron helper", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-node-bin-"));
+  const nodeBin = path.join(root, "node");
+  fs.writeFileSync(nodeBin, "#!/bin/sh\n");
+  fs.chmodSync(nodeBin, 0o755);
+
+  try {
+    assert.equal(resolveNodeExecutable({
+      execPath: "/Applications/Obsidian.app/Contents/MacOS/Obsidian Helper",
+      candidates: [nodeBin],
+      pathValue: "/usr/bin:/bin",
+    }), nodeBin);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

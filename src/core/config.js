@@ -18,6 +18,11 @@ export const DEFAULT_SETTINGS = {
     bucket: "obsidian-codex-bridge-backup",
     repoPath: "/Users/hinaw/obsidian-codex-bridge",
     keychainService: "obsidian-codex-bridge-cloudflare-r2",
+    schedule: {
+      enabled: false,
+      hour: 3,
+      minute: 0,
+    },
   },
   retrieval: {
     maxFiles: 8,
@@ -83,7 +88,14 @@ export function mergeSettings(overrides = {}) {
     server: { ...DEFAULT_SETTINGS.server, ...(activeOverrides.server || {}) },
     agent: { ...DEFAULT_SETTINGS.agent, ...(activeOverrides.agent || {}) },
     sub2: { ...DEFAULT_SETTINGS.sub2, ...(activeOverrides.sub2 || {}) },
-    cloudflareBackup: { ...DEFAULT_SETTINGS.cloudflareBackup, ...(activeOverrides.cloudflareBackup || {}) },
+    cloudflareBackup: {
+      ...DEFAULT_SETTINGS.cloudflareBackup,
+      ...(activeOverrides.cloudflareBackup || {}),
+      schedule: {
+        ...DEFAULT_SETTINGS.cloudflareBackup.schedule,
+        ...(activeOverrides.cloudflareBackup?.schedule || {}),
+      },
+    },
     retrieval: { ...DEFAULT_SETTINGS.retrieval, ...(activeOverrides.retrieval || {}) },
     qa: { ...DEFAULT_SETTINGS.qa, ...(activeOverrides.qa || {}) },
     triage: {

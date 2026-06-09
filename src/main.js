@@ -2,11 +2,12 @@ import { Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import http from "node:http";
 import crypto from "node:crypto";
 import path from "node:path";
+import { backupScheduleInfo, installBackupLaunchAgent, normalizeBackupSchedule, scheduleToTime } from "./backup-scheduler.js";
 import { runCloudflareBackup } from "./cloudflare-backup.js";
 import { mergeSettings } from "./core/config.js";
 import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
-import { listUserMessages } from "./core/history.js";
+import { listUserMessages, listUserThreads, normalizeThreadId } from "./core/history.js";
 import { appendQaRecord, appendRiskReview } from "./core/qa.js";
 import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
 import { searchMarkdownScope } from "./core/search.js";
@@ -141,6 +142,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/api/admin/backup") return this.handleAdminBackup(req, res);
       if (req.method === "PUT" && url.pathname === "/api/admin/backup") return await this.handleAdminBackupSettings(req, res);
       if (req.method === "POST" && url.pathname === "/api/admin/backup/run") return await this.handleAdminBackupRun(req, res);
+      if (req.method === "POST" && url.pathname === "/api/admin/backup/schedule/install") return await this.handleAdminBackupScheduleInstall(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "GET" && url.pathname === "/api/history") return this.handleHistory(req, res);
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
@@ -308,13 +310,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.requireAdminUser(req);
     const settings = this.getSettings().cloudflareBackup;
     const token = readSecret({ service: settings.keychainService });
-    this.sendJson(res, {
-      accountId: settings.accountId || "",
-      bucket: settings.bucket || "",
-      repoPath: settings.repoPath || "",
-      hasToken: Boolean(token),
-      keychainService: settings.keychainService,
-    });
+    this.sendJson(res, this.publicBackupSettings(settings, token));
   }
 
   async handleAdminBackupSettings(req, res) {
@@ -326,6 +322,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       accountId: String(body.accountId || "").trim(),
       bucket: String(body.bucket || current.bucket || "obsidian-codex-bridge-backup").trim(),
       repoPath: String(body.repoPath || current.repoPath || "/Users/hinaw/obsidian-codex-bridge").trim(),
+      schedule: normalizeBackupSchedule(body.schedule || current.schedule),
     };
     if (!next.bucket) throw Object.assign(new Error("Backup bucket is required."), { status: 400 });
     if (String(body.apiToken || "").trim()) {
@@ -337,13 +334,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.data.settings = mergeSettings({ ...this.getSettings(), cloudflareBackup: next });
     await this.saveAll();
     const token = readSecret({ service: next.keychainService });
-    this.sendJson(res, {
-      accountId: next.accountId,
-      bucket: next.bucket,
-      repoPath: next.repoPath,
-      hasToken: Boolean(token),
-      keychainService: next.keychainService,
-    });
+    this.sendJson(res, this.publicBackupSettings(next, token));
   }
 
   async handleAdminBackupRun(req, res) {
@@ -363,6 +354,38 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, result);
   }
 
+  async handleAdminBackupScheduleInstall(req, res) {
+    this.requireAdminUser(req);
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const current = settings.cloudflareBackup;
+    const next = {
+      ...current,
+      schedule: normalizeBackupSchedule(body.schedule || current.schedule),
+    };
+    if (!next.schedule.enabled) {
+      throw Object.assign(new Error("请先开启每日自动上传。"), { status: 400 });
+    }
+    const installed = installBackupLaunchAgent({
+      repoPath: next.repoPath,
+      schedule: next.schedule,
+    });
+    next.schedule = {
+      ...next.schedule,
+      lastInstalledAt: new Date().toISOString(),
+      launchAgentPath: installed.launchAgentPath,
+      logPath: installed.logPath,
+    };
+    this.data.settings = mergeSettings({ ...settings, cloudflareBackup: next });
+    await this.saveAll();
+    const token = readSecret({ service: next.keychainService });
+    this.sendJson(res, {
+      ...this.publicBackupSettings(next, token),
+      installed,
+      message: `已安装每日 ${scheduleToTime(next.schedule)} 自动上传任务。`,
+    });
+  }
+
   async handleAskStream(req, res) {
     const body = await readJson(req);
     const settings = this.getSettings();
@@ -371,6 +394,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const user = this.requireRequestUser(req);
     assertUserCanAccessScope({ user, state: this.getState(), settings, scopeId: scope.id });
     const userId = user.id;
+    const threadId = normalizeThreadId(body.threadId) || `thread_${crypto.randomUUID()}`;
     if (!question) throw Object.assign(new Error("Question is required"), { status: 400 });
 
     res.writeHead(200, {
@@ -399,7 +423,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
         onEvent: (event) => write("provider_event", publicProviderEvent(event)),
       });
       if (controller.signal.aborted) return;
-      const message = this.buildMessage({ userId, scope, question, result, startedAt });
+      const message = this.buildMessage({ userId, scope, question, result, startedAt, threadId });
       this.data.state.messages[message.id] = message;
       await this.saveAll();
       write("message", message);
@@ -616,9 +640,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "promoted" ? "已晋升到正式文档。" : "已提交管理员确认晋升。" });
   }
 
-  buildMessage({ userId, scope, question, result, startedAt }) {
+  buildMessage({ userId, scope, question, result, startedAt, threadId }) {
     const message = {
       id: `msg_${crypto.randomUUID()}`,
+      threadId,
       userId,
       scopeId: scope.id,
       question,
@@ -658,7 +683,22 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const state = this.getState();
     const settings = this.getSettings();
     const messages = listUserMessages({ state, settings, user, limit: 50 });
-    this.sendJson(res, { messages: messages.map(summaryRecord) });
+    const threads = listUserThreads({ state, settings, user, limit: 50 });
+    this.sendJson(res, {
+      threads: threads.map(summaryThread),
+      messages: messages.map(summaryRecord),
+    });
+  }
+
+  publicBackupSettings(settings, token) {
+    return {
+      accountId: settings.accountId || "",
+      bucket: settings.bucket || "",
+      repoPath: settings.repoPath || "",
+      hasToken: Boolean(token),
+      keychainService: settings.keychainService,
+      schedule: backupScheduleInfo({ repoPath: settings.repoPath, schedule: settings.schedule }),
+    };
   }
 
   publicRequestUser(user) {
@@ -770,6 +810,7 @@ class BridgeSettingTab extends PluginSettingTab {
 function summaryRecord(record) {
   return {
     id: record.id,
+    threadId: record.threadId,
     userId: record.userId,
     scopeId: record.scopeId,
     question: record.question,
@@ -782,6 +823,18 @@ function summaryRecord(record) {
     risk: record.risk,
     createdAt: record.createdAt,
     qaSuggestion: buildQaSuggestion({ message: record }),
+  };
+}
+
+function summaryThread(thread) {
+  return {
+    id: thread.id,
+    title: thread.title,
+    scopeId: thread.scopeId,
+    createdAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+    messageCount: thread.messageCount,
+    messages: thread.messages.map(summaryRecord),
   };
 }
 

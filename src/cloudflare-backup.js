@@ -33,7 +33,6 @@ export async function runCloudflareBackup({
       throw Object.assign(new Error("Cloudflare Account ID, API Token, and bucket are required."), { status: 400 });
     }
 
-    await ensureBucket({ accountId, apiToken, bucket });
     putObject({ accountId, apiToken, bucket, key, archive });
     return { ok: true, dryRun: false, archive: keepLocal ? archive : null, object, files: files.map((item) => item.rel) };
   } finally {
@@ -66,19 +65,6 @@ function createArchive({ archive, files }) {
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
-}
-
-async function ensureBucket({ accountId, apiToken, bucket }) {
-  const list = await cloudflare({ accountId, apiToken, endpoint: `/accounts/${accountId}/r2/buckets`, method: "GET" });
-  const buckets = list.result?.buckets || list.result || [];
-  if (buckets.some((item) => item.name === bucket)) return;
-  await cloudflare({
-    accountId,
-    apiToken,
-    endpoint: `/accounts/${accountId}/r2/buckets`,
-    method: "POST",
-    body: JSON.stringify({ name: bucket }),
-  });
 }
 
 function putObject({ accountId, apiToken, bucket, key, archive }) {
@@ -143,21 +129,4 @@ function canExecute(file) {
   } catch {
     return false;
   }
-}
-
-async function cloudflare({ apiToken, endpoint, method, body }) {
-  const res = await fetch(`https://api.cloudflare.com/client/v4${endpoint}`, {
-    method,
-    body,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiToken}`,
-    },
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload.success === false) {
-    const message = payload.errors?.map((error) => error.message).filter(Boolean).join("; ") || res.statusText;
-    throw Object.assign(new Error(`Cloudflare API failed: ${message}`), { status: res.status || 500 });
-  }
-  return payload;
 }

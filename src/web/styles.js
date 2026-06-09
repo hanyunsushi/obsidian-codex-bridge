@@ -778,6 +778,11 @@ export function stylesCss() {
       max-width: 100%;
     }
 
+    .message.assistant .message-body {
+      justify-self: stretch;
+      width: 100%;
+    }
+
     .bubble {
       border-radius: 20px;
       padding: 16px 18px;
@@ -900,12 +905,20 @@ export function stylesCss() {
 
     .qa-confirm {
       margin-top: 12px;
+      width: 100%;
+      min-width: min(100%, 280px);
+      max-width: 100%;
       border-radius: 15px;
       border: 1px solid rgba(184,95,61,.18);
       background: rgba(241,236,226,.54);
       padding: 12px;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 10px;
+    }
+
+    .qa-confirm > div {
+      min-width: 0;
     }
 
     .qa-confirm strong,
@@ -929,6 +942,7 @@ export function stylesCss() {
     .qa-confirm-actions {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
     }
 
@@ -938,6 +952,7 @@ export function stylesCss() {
       padding: 0 11px;
       font-size: 12px;
       font-weight: 700;
+      white-space: nowrap;
       transition: transform .12s ease, background .16s ease, color .16s ease;
     }
 
@@ -1725,6 +1740,31 @@ export function stylesCss() {
       accent-color: var(--terracotta);
     }
 
+    .backup-schedule-row {
+      display: grid;
+      grid-template-columns: minmax(92px, auto) minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+
+    .backup-schedule-toggle {
+      min-height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(251,250,246,.62);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      color: var(--charcoal);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .backup-schedule-toggle input {
+      accent-color: var(--terracotta);
+    }
+
     .backup-status {
       min-height: 18px;
       color: var(--stone);
@@ -1737,6 +1777,10 @@ export function stylesCss() {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       margin-top: 14px;
+    }
+
+    .backup-wide-action {
+      grid-column: 1 / -1;
     }
 
     .backup-actions .bridge-full-btn:disabled {
@@ -2046,6 +2090,7 @@ export function stylesCss() {
 
       .triage-two,
       .triage-promote,
+      .backup-schedule-row,
       .backup-actions {
         grid-template-columns: 1fr;
       }

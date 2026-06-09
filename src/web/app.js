@@ -10,6 +10,8 @@ const state = {
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
   messages: [],
+  historyThreads: [],
+  currentThreadId: null,
   triageRecords: [],
   adminUsers: [],
   adminScopes: [],
@@ -89,6 +91,10 @@ const els = {
   backupSaveBtn: document.getElementById("backupSaveBtn"),
   backupDryRunBtn: document.getElementById("backupDryRunBtn"),
   backupRunBtn: document.getElementById("backupRunBtn"),
+  backupScheduleEnabled: document.getElementById("backupScheduleEnabled"),
+  backupScheduleTime: document.getElementById("backupScheduleTime"),
+  backupInstallScheduleBtn: document.getElementById("backupInstallScheduleBtn"),
+  backupScheduleInfo: document.getElementById("backupScheduleInfo"),
   backupStatus: document.getElementById("backupStatus"),
   backupResult: document.getElementById("backupResult"),
   authForm: document.getElementById("authForm"),
@@ -425,6 +431,8 @@ function setUser(user) {
     els.authHint.textContent = "身份来自 Sub2；桥接端只保存会话、评分可信度和 QA 沉淀记录。";
     els.statusUser.textContent = "未登录";
     state.messages = [];
+    state.historyThreads = [];
+    state.currentThreadId = null;
     renderHistory();
     updateAdminNav();
     if (state.settings) renderScopeOptions();
@@ -516,7 +524,13 @@ function emptyStateHtml() {
   return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark">OC</div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合高评分后确认沉淀成 QA。</span></button></div></div></div>';
 }
 
+function newThreadId() {
+  if (globalThis.crypto?.randomUUID) return "thread_" + globalThis.crypto.randomUUID();
+  return "thread_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+}
+
 function clearThread() {
+  state.currentThreadId = newThreadId();
   els.thread.innerHTML = emptyStateHtml();
   els.chatView.classList.add("is-empty");
   renderHistory();
@@ -672,6 +686,7 @@ function parseSse(buffer, onEvent) {
 
 async function ask(question) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
+  state.currentThreadId = state.currentThreadId || newThreadId();
   addMessage("user", question, "user");
   const assistant = createTypingMessage();
   let buffer = "";
@@ -682,7 +697,7 @@ async function ask(question) {
   const res = await fetch("/api/ask/stream", {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ scopeId: els.scope.value, question }),
+    body: JSON.stringify({ scopeId: els.scope.value, question, threadId: state.currentThreadId }),
   });
   if (!res.ok || !res.body) {
     const payload = await readJsonResponse(res);
@@ -709,12 +724,13 @@ async function ask(question) {
 
   if (streamError) throw streamError;
   if (finalMessage) {
+    state.currentThreadId = finalMessage.threadId || state.currentThreadId;
     setAssistantText(assistant, finalMessage.answer);
     renderSources(assistant, finalMessage.sources || []);
     addRating(assistant, finalMessage);
     renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
     state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
-    renderHistory();
+    await loadHistory();
     await loadPublicState();
   } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
     setAssistantText(assistant, "没有收到回答。");
@@ -730,44 +746,72 @@ async function loadHistory() {
   }
   const result = await api("/api/history");
   state.messages = result.messages || [];
+  state.historyThreads = result.threads || groupClientHistory(state.messages);
   renderHistory();
 }
 
 function renderHistory() {
-  if (!state.messages.length) {
+  if (!state.historyThreads.length) {
     els.historyList.innerHTML = '<div class="history-empty">暂无记录。登录后发送的问题会显示在这里。</div>';
     return;
   }
   els.historyList.innerHTML = "";
-  for (const item of state.messages) {
+  for (const thread of state.historyThreads) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "history-row";
-    row.dataset.title = item.question;
+    row.dataset.title = [thread.title, ...(thread.messages || []).map((message) => message.question)].join(" ");
     row.innerHTML = '<span class="history-title"></span><span class="history-meta"><span></span><span></span></span>';
-    row.querySelector(".history-title").textContent = item.question;
+    row.querySelector(".history-title").textContent = thread.title || "未命名问答";
     const meta = row.querySelectorAll(".history-meta span");
-    meta[0].textContent = item.scopeId || "问答";
-    meta[1].textContent = formatHistoryTime(item.createdAt);
+    meta[0].textContent = (thread.scopeId || "问答") + (thread.messageCount > 1 ? " · " + thread.messageCount + " 条" : "");
+    meta[1].textContent = formatHistoryTime(thread.updatedAt || thread.createdAt);
     row.addEventListener("click", () => {
-      openHistoryItem(item);
+      openHistoryThread(thread);
       closeDrawer();
     });
     els.historyList.appendChild(row);
   }
 }
 
-function openHistoryItem(item) {
+function openHistoryThread(thread) {
   setRoute("chat");
+  state.currentThreadId = thread.id || newThreadId();
   els.thread.innerHTML = "";
   els.chatView.classList.remove("is-empty");
-  addMessage("user", item.question, "user");
-  const assistant = addMessage("assistant", item.answer || "", "assistant");
-  renderSources(assistant, item.sources || []);
-  addRating(assistant, item);
-  renderQaSuggestion(assistant, item, item.qaSuggestion);
+  for (const item of (thread.messages || [])) {
+    addMessage("user", item.question, "user");
+    const assistant = addMessage("assistant", item.answer || "", "assistant");
+    renderSources(assistant, item.sources || []);
+    addRating(assistant, item);
+    renderQaSuggestion(assistant, item, item.qaSuggestion);
+  }
   els.topTitle.textContent = "历史问答";
   scrollMessagesToBottom();
+}
+
+function groupClientHistory(messages) {
+  const groups = new Map();
+  for (const item of messages || []) {
+    const id = item.threadId || "legacy_" + item.id;
+    const group = groups.get(id) || { id, messages: [] };
+    group.messages.push(item);
+    groups.set(id, group);
+  }
+  return [...groups.values()].map((group) => {
+    const messages = group.messages.slice().sort((a, b) => Date.parse(a.createdAt || "") - Date.parse(b.createdAt || ""));
+    const first = messages[0] || {};
+    const last = messages[messages.length - 1] || first;
+    return {
+      id: group.id,
+      title: first.question || "未命名问答",
+      scopeId: last.scopeId || "",
+      createdAt: first.createdAt || "",
+      updatedAt: last.createdAt || first.createdAt || "",
+      messageCount: messages.length,
+      messages,
+    };
+  }).sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""));
 }
 
 function formatHistoryTime(value) {
@@ -974,6 +1018,10 @@ function renderBackupSettings() {
   els.backupRepoPath.value = config.repoPath || "";
   els.backupApiToken.value = "";
   els.backupClearToken.checked = false;
+  const schedule = config.schedule || {};
+  els.backupScheduleEnabled.checked = schedule.enabled === true;
+  els.backupScheduleTime.value = schedule.time || "03:00";
+  els.backupScheduleInfo.textContent = formatBackupScheduleInfo(schedule);
   els.backupStatus.textContent = [
     config.hasToken ? "Token 已保存在 macOS Keychain。" : "尚未保存 Token。",
     config.keychainService ? "Keychain: " + config.keychainService : "",
@@ -993,6 +1041,7 @@ async function saveBackupSettings() {
         apiToken: els.backupApiToken.value.trim(),
         clearToken: els.backupClearToken.checked,
         repoPath: els.backupRepoPath.value.trim(),
+        schedule: readBackupScheduleForm(),
       }),
     });
     state.backupSettings = result;
@@ -1021,6 +1070,51 @@ async function runBackup(dryRun) {
     button.disabled = false;
     other.disabled = false;
   }
+}
+
+function readBackupScheduleForm() {
+  return {
+    enabled: els.backupScheduleEnabled.checked,
+    time: els.backupScheduleTime.value || "03:00",
+  };
+}
+
+async function installBackupSchedule() {
+  if (!isCurrentUserAdmin()) throw new Error("只有 Sub2 管理员可以安装每日灾备。");
+  els.backupInstallScheduleBtn.disabled = true;
+  els.backupScheduleInfo.textContent = "正在保存并安装每日任务...";
+  try {
+    await saveBackupSettings();
+    const result = await api("/api/admin/backup/schedule/install", {
+      method: "POST",
+      body: JSON.stringify({ schedule: readBackupScheduleForm() }),
+    });
+    state.backupSettings = result;
+    renderBackupSettings();
+    els.backupResult.textContent = formatBackupScheduleInstall(result);
+    showToast(result.message || "每日灾备已安装", "success");
+  } finally {
+    els.backupInstallScheduleBtn.disabled = false;
+  }
+}
+
+function formatBackupScheduleInfo(schedule = {}) {
+  const status = schedule.enabled ? "已开启" : "未开启";
+  const time = schedule.time || "03:00";
+  const installed = schedule.installed ? "LaunchAgent 已安装" : "LaunchAgent 未安装";
+  const path = schedule.launchAgentPath ? " · " + schedule.launchAgentPath : "";
+  return status + " · 每日 " + time + " · " + installed + path;
+}
+
+function formatBackupScheduleInstall(result) {
+  const schedule = result.schedule || {};
+  const installed = result.installed || {};
+  return [
+    result.message || "每日灾备任务已安装。",
+    "时间: " + (schedule.time || "03:00"),
+    "LaunchAgent: " + (installed.launchAgentPath || schedule.launchAgentPath || "未知"),
+    "日志: " + (installed.logPath || schedule.logPath || "未知"),
+  ].join("\\n");
 }
 
 function formatBackupResult(result) {
@@ -1341,6 +1435,13 @@ els.backupRunBtn.addEventListener("click", async () => {
     await runBackup(false);
   } catch (error) {
     els.backupResult.textContent = error.message;
+  }
+});
+els.backupInstallScheduleBtn.addEventListener("click", async () => {
+  try {
+    await installBackupSchedule();
+  } catch (error) {
+    els.backupScheduleInfo.textContent = error.message;
   }
 });
 els.shareBtn.addEventListener("click", async () => {

@@ -23,6 +23,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return this\.handleAdminBackup\(req, res\)/);
   assert.match(source, /return await this\.handleAdminBackupSettings\(req, res\)/);
   assert.match(source, /return await this\.handleAdminBackupRun\(req, res\)/);
+  assert.match(source, /return await this\.handleAdminBackupScheduleInstall\(req, res\)/);
   assert.match(source, /return this\.handleHistory\(req, res\)/);
 });
 
@@ -79,6 +80,7 @@ test("cloudflare backup admin routes store token in Keychain and never return it
 
   assert.match(source, /url\.pathname === "\/api\/admin\/backup"/);
   assert.match(source, /url\.pathname === "\/api\/admin\/backup\/run"/);
+  assert.match(source, /url\.pathname === "\/api\/admin\/backup\/schedule\/install"/);
   assert.ok(getBackup, "handleAdminBackup should exist");
   assert.ok(putBackup, "handleAdminBackupSettings should exist");
   assert.ok(runBackup, "handleAdminBackupRun should exist");
@@ -89,8 +91,8 @@ test("cloudflare backup admin routes store token in Keychain and never return it
   assert.match(putBackup[0], /writeSecret/);
   assert.match(putBackup[0], /deleteSecret/);
   assert.match(runBackup[0], /runCloudflareBackup/);
-  assert.match(getBackup[0], /hasToken: Boolean\(token\)/);
-  assert.match(putBackup[0], /hasToken: Boolean\(token\)/);
+  assert.match(source, /publicBackupSettings\(settings, token\)/);
+  assert.match(source, /hasToken: Boolean\(token\)/);
   assert.doesNotMatch(getBackup[0], /apiToken:/);
   assert.doesNotMatch(putBackup[0], /apiToken:/);
 });
@@ -127,6 +129,24 @@ test("history route requires login and lists only current user messages", () => 
   assert.ok(handleHistory, "handleHistory should exist before publicRequestUser");
   assert.match(handleHistory[0], /const user = this\.requireRequestUser\(req\)/);
   assert.match(handleHistory[0], /listUserMessages\(\{ state, settings, user/);
+  assert.match(handleHistory[0], /messages: messages\.map\(summaryRecord\)/);
+});
+
+test("ask stream persists a browser thread id and history returns grouped threads", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const handleAskStream = source.match(/async handleAskStream\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleRate/);
+  const buildMessage = source.match(/buildMessage\(\{[\s\S]*?\n  \}\n\n  publicSettings/);
+  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  publicRequestUser/);
+
+  assert.ok(handleAskStream, "handleAskStream should exist");
+  assert.ok(buildMessage, "buildMessage should exist");
+  assert.ok(handleHistory, "handleHistory should exist");
+  assert.match(source, /listUserThreads/);
+  assert.match(handleAskStream[0], /threadId/);
+  assert.match(handleAskStream[0], /body\.threadId/);
+  assert.match(buildMessage[0], /threadId/);
+  assert.match(handleHistory[0], /const threads = listUserThreads/);
+  assert.match(handleHistory[0], /threads: threads\.map\(summaryThread\)/);
   assert.match(handleHistory[0], /messages: messages\.map\(summaryRecord\)/);
 });
 

@@ -105,6 +105,20 @@ test("backup route lets Sub2 admins configure and run Cloudflare R2 backups", ()
   assert.match(styles, /\.backup-result/);
 });
 
+test("backup route exposes daily Cloudflare R2 schedule controls", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.match(html, /id="backupScheduleEnabled"/);
+  assert.match(html, /id="backupScheduleTime"/);
+  assert.match(html, /id="backupInstallScheduleBtn"/);
+  assert.match(html, /id="backupScheduleInfo"/);
+  assert.match(js, /backupScheduleEnabled: document\.getElementById\("backupScheduleEnabled"\)/);
+  assert.match(js, /backupScheduleTime: document\.getElementById\("backupScheduleTime"\)/);
+  assert.match(js, /\/api\/admin\/backup\/schedule\/install/);
+  assert.match(js, /function installBackupSchedule/);
+});
+
 test("knowledge triage route has a dedicated agent UI and admin confirmation flow", () => {
   const html = indexHtml();
   const js = appJs();
@@ -117,6 +131,7 @@ test("knowledge triage route has a dedicated agent UI and admin confirmation flo
   assert.match(html, /id="triageMaturity"/);
   assert.match(html, /id="triageList"/);
   assert.match(html, /id="triageReloadBtn"/);
+  assert.match(html, /收件箱提交/);
   assert.match(js, /triagePanel: document\.getElementById\("triagePanel"\)/);
   assert.match(js, /view === "triage"/);
   assert.match(js, /\/api\/triage\/records/);
@@ -177,6 +192,9 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);
+  assert.match(styles, /\.qa-confirm\s*\{[^}]*width: 100%;/s);
+  assert.match(styles, /\.qa-confirm-actions button\s*\{[^}]*white-space: nowrap;/s);
+  assert.match(styles, /\.message\.assistant \.message-body\s*\{[^}]*justify-self: stretch;/s);
 });
 
 test("rating hover previews stars cumulatively from the left", () => {
@@ -195,11 +213,15 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   const js = appJs();
 
   assert.match(html, /搜索历史问答/);
+  assert.match(js, /historyThreads: \[\]/);
+  assert.match(js, /currentThreadId: null/);
+  assert.match(js, /function newThreadId/);
   assert.match(js, /function loadHistory/);
   assert.match(js, /\/api\/history/);
-  assert.match(js, /function openHistoryItem/);
-  assert.match(js, /state\.messages = result\.messages \|\| \[\]/);
-  assert.match(js, /openHistoryItem\(item\)/);
+  assert.match(js, /state\.historyThreads = result\.threads \|\| groupClientHistory\(state\.messages\)/);
+  assert.match(js, /function openHistoryThread/);
+  assert.match(js, /openHistoryThread\(thread\)/);
+  assert.match(js, /threadId: state\.currentThreadId/);
   assert.match(js, /addMessage\("user", item\.question, "user"\)/);
   assert.match(js, /addRating\(assistant, item\)/);
   assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);

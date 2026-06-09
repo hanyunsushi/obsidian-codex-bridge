@@ -247,7 +247,7 @@ export function indexHtml() {
             </div>
             <div class="route-grid triage-grid">
               <section class="route-card">
-                <h2>Triage Agent</h2>
+                <h2>收件箱提交</h2>
                 <form id="triageForm" class="triage-form">
                   <div class="bridge-field">
                     <label for="triageContent">内容</label>
@@ -356,6 +356,17 @@ export function indexHtml() {
                     <label for="backupRepoPath">项目仓库路径</label>
                     <input id="backupRepoPath" autocomplete="off" placeholder="/Users/hinaw/obsidian-codex-bridge">
                   </div>
+                  <div class="bridge-field">
+                    <label for="backupScheduleTime">每日自动上传</label>
+                    <div class="backup-schedule-row">
+                      <label class="backup-schedule-toggle">
+                        <input id="backupScheduleEnabled" type="checkbox">
+                        <span>开启</span>
+                      </label>
+                      <input id="backupScheduleTime" type="time" value="03:00">
+                    </div>
+                    <div class="backup-status" id="backupScheduleInfo">未安装每日任务。</div>
+                  </div>
                   <button class="bridge-full-btn" id="backupSaveBtn" type="submit">保存灾备配置</button>
                   <div class="backup-status" id="backupStatus">管理员登录后加载配置。</div>
                 </form>
@@ -370,6 +381,7 @@ export function indexHtml() {
                 <div class="backup-actions">
                   <button class="bridge-full-btn secondary" id="backupDryRunBtn" type="button">Dry-run 检查</button>
                   <button class="bridge-full-btn" id="backupRunBtn" type="button">立即备份到 R2</button>
+                  <button class="bridge-full-btn secondary backup-wide-action" id="backupInstallScheduleBtn" type="button">安装/更新每日自动上传</button>
                 </div>
                 <pre class="backup-result" id="backupResult">等待执行。</pre>
               </section>

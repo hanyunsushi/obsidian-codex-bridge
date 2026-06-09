@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultState, mergePluginData, mergeSettings } from "../src/core/config.js";
-import { listUserMessages } from "../src/core/history.js";
+import { listUserMessages, listUserThreads } from "../src/core/history.js";
 import {
   assertUserCanAccessScope,
   getUserAllowedScopeIds,
@@ -73,4 +73,64 @@ test("user message history only returns the current user's accessible messages",
   const messages = listUserMessages({ state, settings, user });
 
   assert.deepEqual(messages.map((message) => message.id), ["m1"]);
+});
+
+test("user history groups messages from the same browser thread into one conversation", () => {
+  const settings = mergeSettings();
+  const state = createDefaultState();
+  const user = { id: "sub2_2", provider: "sub2", loginName: "user@local", role: "user" };
+  state.users[user.id] = user;
+  state.users.sub2_3 = { id: "sub2_3", provider: "sub2", loginName: "other@local", role: "user" };
+  state.messages.m1 = {
+    id: "m1",
+    threadId: "thread_same",
+    userId: user.id,
+    scopeId: "xinsha",
+    question: "第一问",
+    answer: "第一答",
+    createdAt: "2026-06-08T09:00:00.000Z",
+  };
+  state.messages.m2 = {
+    id: "m2",
+    threadId: "thread_same",
+    userId: user.id,
+    scopeId: "xinsha",
+    question: "第二问",
+    answer: "第二答",
+    createdAt: "2026-06-08T09:05:00.000Z",
+  };
+  state.messages.m3 = {
+    id: "m3",
+    threadId: "thread_other",
+    userId: user.id,
+    scopeId: "xinsha",
+    question: "另一个会话",
+    answer: "另一个回答",
+    createdAt: "2026-06-08T09:02:00.000Z",
+  };
+  state.messages.m4 = {
+    id: "m4",
+    threadId: "thread_same",
+    userId: "sub2_3",
+    scopeId: "xinsha",
+    question: "别人的同名会话",
+    createdAt: "2026-06-08T09:06:00.000Z",
+  };
+  state.messages.m5 = {
+    id: "m5",
+    threadId: "thread_blocked",
+    userId: user.id,
+    scopeId: "personal",
+    question: "无权限会话",
+    createdAt: "2026-06-08T09:07:00.000Z",
+  };
+  setUserAllowedScopeIds({ state, userId: user.id, scopeIds: ["xinsha"], settings });
+
+  const threads = listUserThreads({ state, settings, user });
+
+  assert.deepEqual(threads.map((thread) => thread.id), ["thread_same", "thread_other"]);
+  assert.equal(threads[0].title, "第一问");
+  assert.equal(threads[0].messageCount, 2);
+  assert.equal(threads[0].updatedAt, "2026-06-08T09:05:00.000Z");
+  assert.deepEqual(threads[0].messages.map((message) => message.id), ["m1", "m2"]);
 });
