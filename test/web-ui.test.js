@@ -58,10 +58,19 @@ test("knowledge scope controls live in a route page instead of a permanent sideb
 
   assert.doesNotMatch(html, /id="scopeCard"/);
   assert.match(html, /id="scopePanel"/);
-  assert.match(html, /id="scopeBackBtn"/);
   assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
   assert.match(js, /scopePanel: document\.getElementById\("scopePanel"\)/);
   assert.match(js, /setRoute\("scope"\)/);
+});
+
+test("sidebar route pages do not duplicate navigation with return chat buttons", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.doesNotMatch(html, /返回聊天/);
+  assert.doesNotMatch(html, /class="route-back"/);
+  assert.doesNotMatch(html, /id="(?:scope|qa|triage|accounts|backup)BackBtn"/);
+  assert.doesNotMatch(js, /(?:scope|qa|triage|accounts|backup)BackBtn/);
 });
 
 test("account management route lets Sub2 admins manage user scope permissions", () => {
@@ -70,7 +79,6 @@ test("account management route lets Sub2 admins manage user scope permissions", 
 
   assert.match(html, /data-view="accounts"[^>]*title="账号管理"/);
   assert.match(html, /id="accountsPanel"/);
-  assert.match(html, /id="accountsBackBtn"/);
   assert.match(html, /id="accountsList"/);
   assert.match(js, /accountsPanel: document\.getElementById\("accountsPanel"\)/);
   assert.match(js, /accountsList: document\.getElementById\("accountsList"\)/);
@@ -86,7 +94,6 @@ test("backup route lets Sub2 admins configure and run Cloudflare R2 backups", ()
 
   assert.match(html, /data-view="backup"[^>]*title="灾备"/);
   assert.match(html, /id="backupPanel"/);
-  assert.match(html, /id="backupBackBtn"/);
   assert.match(html, /id="backupForm"/);
   assert.match(html, /id="backupAccountId"/);
   assert.match(html, /id="backupBucket"/);

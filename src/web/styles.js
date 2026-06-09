@@ -1337,26 +1337,6 @@ export function stylesCss() {
       gap: 18px;
     }
 
-    .route-back {
-      justify-self: start;
-      min-height: 38px;
-      border-radius: 12px;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 0 12px 0 10px;
-      background: rgba(255,255,255,.52);
-      color: var(--olive);
-      border: 1px solid var(--border-soft);
-      transition: background .16s ease, color .16s ease, transform .12s ease;
-    }
-
-    .route-back:hover {
-      background: var(--ivory);
-      color: var(--near-black);
-      transform: translateY(-1px);
-    }
-
     .route-hero {
       border-radius: 26px;
       background:

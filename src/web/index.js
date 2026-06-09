@@ -177,10 +177,6 @@ export function indexHtml() {
 
         <section class="route-panel" id="scopePanel" hidden aria-label="知识范围页面">
           <div class="route-inner">
-            <button class="route-back" id="scopeBackBtn" type="button">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              返回聊天
-            </button>
             <div class="route-hero">
               <span class="route-kicker">Scope</span>
               <h1>知识范围</h1>
@@ -213,10 +209,6 @@ export function indexHtml() {
 
         <section class="route-panel" id="qaPanel" hidden aria-label="QA 沉淀页面">
           <div class="route-inner">
-            <button class="route-back" id="qaBackBtn" type="button">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              返回聊天
-            </button>
             <div class="route-hero">
               <span class="route-kicker">QA Memory</span>
               <h1>QA 沉淀</h1>
@@ -236,10 +228,6 @@ export function indexHtml() {
 
         <section class="route-panel" id="triagePanel" hidden aria-label="Knowledge Triage 页面">
           <div class="route-inner">
-            <button class="route-back" id="triageBackBtn" type="button">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              返回聊天
-            </button>
             <div class="route-hero">
               <span class="route-kicker">Knowledge Triage</span>
               <h1>Codex Triage</h1>
@@ -286,10 +274,6 @@ export function indexHtml() {
 
         <section class="route-panel" id="accountsPanel" hidden aria-label="账号管理页面">
           <div class="route-inner">
-            <button class="route-back" id="accountsBackBtn" type="button">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              返回聊天
-            </button>
             <div class="route-hero">
               <span class="route-kicker">Admin</span>
               <h1>账号管理</h1>
@@ -312,10 +296,6 @@ export function indexHtml() {
 
         <section class="route-panel" id="backupPanel" hidden aria-label="灾备页面">
           <div class="route-inner">
-            <button class="route-back" id="backupBackBtn" type="button">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              返回聊天
-            </button>
             <div class="route-hero">
               <span class="route-kicker">Cloudflare R2</span>
               <h1>灾备</h1>

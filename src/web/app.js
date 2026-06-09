@@ -59,11 +59,6 @@ const els = {
   policyMenu: document.getElementById("policyMenu"),
   toastRegion: document.getElementById("toastRegion"),
   shareBtn: document.getElementById("shareBtn"),
-  scopeBackBtn: document.getElementById("scopeBackBtn"),
-  qaBackBtn: document.getElementById("qaBackBtn"),
-  triageBackBtn: document.getElementById("triageBackBtn"),
-  accountsBackBtn: document.getElementById("accountsBackBtn"),
-  backupBackBtn: document.getElementById("backupBackBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
   token: document.getElementById("token"),
@@ -1411,11 +1406,6 @@ els.stateBtn.addEventListener("click", async () => {
   await loadPublicState();
 });
 els.policyBtn.addEventListener("click", togglePolicyMenu);
-els.scopeBackBtn.addEventListener("click", () => setRoute("chat"));
-els.qaBackBtn.addEventListener("click", () => setRoute("chat"));
-els.triageBackBtn.addEventListener("click", () => setRoute("chat"));
-els.accountsBackBtn.addEventListener("click", () => setRoute("chat"));
-els.backupBackBtn.addEventListener("click", () => setRoute("chat"));
 els.triageReloadBtn.addEventListener("click", async () => {
   try {
     await loadTriageRecords();
