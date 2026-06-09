@@ -21,6 +21,199 @@ const state = {
   route: "chat",
 };
 
+const CLAUDE_THINKING_VERBS = Object.freeze([
+  "Accomplishing",
+  "Actioning",
+  "Actualizing",
+  "Architecting",
+  "Baking",
+  "Beaming",
+  "Beboppin",
+  "Befuddling",
+  "Billowing",
+  "Blanching",
+  "Bloviating",
+  "Boogieing",
+  "Boondoggling",
+  "Booping",
+  "Bootstrapping",
+  "Brewing",
+  "Bunning",
+  "Burrowing",
+  "Calculating",
+  "Canoodling",
+  "Caramelizing",
+  "Cascading",
+  "Catapulting",
+  "Cerebrating",
+  "Channeling",
+  "Channelling",
+  "Choreographing",
+  "Churning",
+  "Clauding",
+  "Coalescing",
+  "Cogitating",
+  "Combobulating",
+  "Composing",
+  "Computing",
+  "Concocting",
+  "Considering",
+  "Contemplating",
+  "Cooking",
+  "Crafting",
+  "Creating",
+  "Crunching",
+  "Crystallizing",
+  "Cultivating",
+  "Deciphering",
+  "Deliberating",
+  "Determining",
+  "Dilly-dallying",
+  "Discombobulating",
+  "Doing",
+  "Doodling",
+  "Drizzling",
+  "Ebbing",
+  "Effecting",
+  "Elucidating",
+  "Embellishing",
+  "Enchanting",
+  "Envisioning",
+  "Evaporating",
+  "Fermenting",
+  "Fiddle-faddling",
+  "Finagling",
+  "Flambéing",
+  "Flibbertigibbeting",
+  "Flowing",
+  "Flummoxing",
+  "Fluttering",
+  "Forging",
+  "Forming",
+  "Frolicking",
+  "Frosting",
+  "Gallivanting",
+  "Galloping",
+  "Garnishing",
+  "Generating",
+  "Gesticulating",
+  "Germinating",
+  "Gitifying",
+  "Grooving",
+  "Gusting",
+  "Harmonizing",
+  "Hashing",
+  "Hatching",
+  "Herding",
+  "Honking",
+  "Hullaballooing",
+  "Hyperspacing",
+  "Ideating",
+  "Imagining",
+  "Improvising",
+  "Incubating",
+  "Inferring",
+  "Infusing",
+  "Ionizing",
+  "Jitterbugging",
+  "Julienning",
+  "Kneading",
+  "Leavening",
+  "Levitating",
+  "Lollygagging",
+  "Manifesting",
+  "Marinating",
+  "Meandering",
+  "Metamorphosing",
+  "Misting",
+  "Moonwalking",
+  "Moseying",
+  "Mulling",
+  "Mustering",
+  "Musing",
+  "Nebulizing",
+  "Nesting",
+  "Newspapering",
+  "Noodling",
+  "Nucleating",
+  "Orbiting",
+  "Orchestrating",
+  "Osmosing",
+  "Perambulating",
+  "Percolating",
+  "Perusing",
+  "Philosophising",
+  "Photosynthesizing",
+  "Pollinating",
+  "Pondering",
+  "Pontificating",
+  "Pouncing",
+  "Precipitating",
+  "Prestidigitating",
+  "Processing",
+  "Proofing",
+  "Propagating",
+  "Puttering",
+  "Puzzling",
+  "Quantumizing",
+  "Razzle-dazzling",
+  "Razzmatazzing",
+  "Recombobulating",
+  "Reticulating",
+  "Roosting",
+  "Ruminating",
+  "Sautéeing",
+  "Scampering",
+  "Schlepping",
+  "Scurrying",
+  "Seasoning",
+  "Shenaniganing",
+  "Shimmying",
+  "Simmering",
+  "Skedaddling",
+  "Sketching",
+  "Slithering",
+  "Smooshing",
+  "Sock-hopping",
+  "Spelunking",
+  "Spinning",
+  "Sprouting",
+  "Stewing",
+  "Sublimating",
+  "Swirling",
+  "Swooping",
+  "Symbioting",
+  "Synthesizing",
+  "Tempering",
+  "Thinking",
+  "Thundering",
+  "Tinkering",
+  "Tomfoolering",
+  "Topsy-turvying",
+  "Transfiguring",
+  "Transmuting",
+  "Twisting",
+  "Undulating",
+  "Unfurling",
+  "Unravelling",
+  "Vibing",
+  "Waddling",
+  "Wandering",
+  "Warping",
+  "Whatchamacalliting",
+  "Whirlpooling",
+  "Whirring",
+  "Whisking",
+  "Wibbling",
+  "Working",
+  "Wrangling",
+  "Zesting",
+  "Zigzagging",
+]);
+
+let activeThinkingTimer = null;
+let lastThinkingVerb = "";
+
 const els = {
   appShell: document.getElementById("appShell"),
   chatView: document.getElementById("chatView"),
@@ -209,6 +402,39 @@ function setStatus(text, kind = "") {
   els.currentModel.className = "model-name" + (kind ? " bridge-" + kind : "");
   els.serviceStatus.textContent = text;
   els.serviceStatus.className = kind ? "bridge-" + kind : "";
+}
+
+function pickClaudeThinkingVerb() {
+  if (!CLAUDE_THINKING_VERBS.length) return "Working";
+  let next = CLAUDE_THINKING_VERBS[Math.floor(Math.random() * CLAUDE_THINKING_VERBS.length)];
+  if (next === lastThinkingVerb && CLAUDE_THINKING_VERBS.length > 1) {
+    const index = (CLAUDE_THINKING_VERBS.indexOf(next) + 17) % CLAUDE_THINKING_VERBS.length;
+    next = CLAUDE_THINKING_VERBS[index];
+  }
+  lastThinkingVerb = next;
+  return next;
+}
+
+function setThinkingMicrocopy(node, verb = pickClaudeThinkingVerb()) {
+  const label = verb + "…";
+  const word = node?.querySelector(".thinking-word");
+  if (word) word.textContent = label;
+  setStatus(label, "thinking");
+}
+
+function stopThinkingMicrocopy(resetStatus = false) {
+  if (activeThinkingTimer) {
+    clearInterval(activeThinkingTimer);
+    activeThinkingTimer = null;
+  }
+  if (resetStatus) setStatus("就绪", "status");
+}
+
+function startThinkingMicrocopy(node) {
+  stopThinkingMicrocopy(false);
+  setThinkingMicrocopy(node, "Drizzling");
+  activeThinkingTimer = setInterval(() => setThinkingMicrocopy(node), 1700);
+  return () => stopThinkingMicrocopy(false);
 }
 
 function updateCollapseLabel() {
@@ -566,7 +792,7 @@ function addMessage(role, text, type = role) {
 
 function createTypingMessage() {
   const node = addMessage("assistant", "", "assistant");
-  node.querySelector(".bubble").innerHTML = '<div class="typing" aria-label="Codex 正在回复"><i></i><i></i><i></i></div>';
+  node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>';
   return node;
 }
 
@@ -685,50 +911,61 @@ async function ask(question) {
   let buffer = "";
   let finalMessage = null;
   let streamError = null;
-  setStatus("思考中", "status");
+  let hasDelta = false;
+  const stopThinking = startThinkingMicrocopy(assistant);
 
-  const res = await fetch("/api/ask/stream", {
-    method: "POST",
-    headers: headers(),
-    body: JSON.stringify({ scopeId: els.scope.value, question, threadId: state.currentThreadId }),
-  });
-  if (!res.ok || !res.body) {
-    const payload = await readJsonResponse(res);
-    throw new Error(payload.error || "请求失败");
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    buffer = parseSse(buffer, (event, data) => {
-      if (event === "provider_event" && data.delta) {
-        const current = assistant.querySelector(".bridge-text")?.textContent || "";
-        setAssistantText(assistant, current + data.delta);
-      }
-      if (event === "retrieval") renderSources(assistant, data.sources || []);
-      if (event === "message") finalMessage = data;
-      if (event === "error") streamError = new Error(data.error || "请求失败");
+  try {
+    const res = await fetch("/api/ask/stream", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ scopeId: els.scope.value, question, threadId: state.currentThreadId }),
     });
-    scrollMessagesToBottom();
-  }
+    if (!res.ok || !res.body) {
+      const payload = await readJsonResponse(res);
+      throw new Error(payload.error || "请求失败");
+    }
 
-  if (streamError) throw streamError;
-  if (finalMessage) {
-    state.currentThreadId = finalMessage.threadId || state.currentThreadId;
-    setAssistantText(assistant, finalMessage.answer);
-    renderSources(assistant, finalMessage.sources || []);
-    addRating(assistant, finalMessage);
-    renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
-    state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
-    await loadHistory();
-    await loadPublicState();
-  } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
-    setAssistantText(assistant, "没有收到回答。");
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      buffer = parseSse(buffer, (event, data) => {
+        if (event === "provider_event" && data.delta) {
+          if (!hasDelta) {
+            hasDelta = true;
+            stopThinking();
+            setStatus("Working…", "thinking");
+          }
+          const current = assistant.querySelector(".bridge-text")?.textContent || "";
+          setAssistantText(assistant, current + data.delta);
+        }
+        if (event === "retrieval") renderSources(assistant, data.sources || []);
+        if (event === "message") finalMessage = data;
+        if (event === "error") streamError = new Error(data.error || "请求失败");
+      });
+      scrollMessagesToBottom();
+    }
+
+    if (streamError) throw streamError;
+    if (finalMessage) {
+      state.currentThreadId = finalMessage.threadId || state.currentThreadId;
+      setAssistantText(assistant, finalMessage.answer);
+      renderSources(assistant, finalMessage.sources || []);
+      addRating(assistant, finalMessage);
+      renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
+      state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
+      await loadHistory();
+      await loadPublicState();
+    } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
+      setAssistantText(assistant, "没有收到回答。");
+    }
+    updateScopeHint();
+    setStatus("就绪", "status");
+  } finally {
+    stopThinking();
   }
-  updateScopeHint();
 }
 
 async function loadHistory() {

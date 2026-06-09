@@ -231,6 +231,28 @@ test("rating hover previews stars cumulatively from the left", () => {
   assert.match(styles, /\.rating-row button\.preview/);
 });
 
+test("main chat uses Claude Code thinking microcopy instead of Chinese loading text", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /const CLAUDE_THINKING_VERBS = Object\.freeze/);
+  assert.match(js, /"Drizzling"/);
+  assert.match(js, /"Discombobulating"/);
+  assert.match(js, /"Flibbertigibbeting"/);
+  assert.match(js, /"Razzle-dazzling"/);
+  assert.match(js, /"Whatchamacalliting"/);
+  assert.match(js, /function startThinkingMicrocopy/);
+  assert.match(js, /function stopThinkingMicrocopy/);
+  assert.match(js, /class="thinking-line"/);
+  assert.match(js, /class="thinking-word"/);
+  assert.match(js, /setStatus\("Working…", "thinking"\)/);
+  assert.doesNotMatch(js, /setStatus\("思考中"/);
+  assert.doesNotMatch(js, /思考中/);
+  assert.match(styles, /\.thinking-line/);
+  assert.match(styles, /\.thinking-word\s*\{[^}]*color: var\(--accent\);/s);
+  assert.match(styles, /\.bridge-thinking/);
+});
+
 test("web UI loads persistent per-user history and restores selected Q&A", () => {
   const html = indexHtml();
   const js = appJs();
@@ -253,7 +275,19 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
 test("theme keeps orange as a subtle accent instead of a dominant button color", () => {
   const styles = stylesCss();
 
-  assert.match(styles, /--terracotta:\s*#b85f3d/);
+  assert.match(styles, /--bg:\s*#f5f4ed/);
+  assert.match(styles, /--surface:\s*#faf9f5/);
+  assert.match(styles, /--fg:\s*#141413/);
+  assert.match(styles, /--accent:\s*#c96442/);
+  assert.match(styles, /--accent-2:\s*#d97757/);
+  assert.match(styles, /--ring-color:\s*#d1cfc5/);
+  assert.match(styles, /--terracotta:\s*#c96442/);
+  assert.match(styles, /\.app-shell\s*\{[^}]*background: var\(--bg\);/s);
+  assert.match(styles, /\.sidebar\s*\{[^}]*background: rgba\(250,249,245,\.9\);/s);
+  assert.match(styles, /\.topbar\s*\{[^}]*background: rgba\(245,244,237,\.82\);/s);
+  assert.match(styles, /\.composer\s*\{[^}]*width: min\(100%, var\(--composer-max\)\);/s);
+  assert.match(styles, /--composer-max:\s*840px/);
+  assert.match(styles, /@media \(min-width: 1440px\)[\s\S]*\.thread\s*\{[\s\S]*width: min\(100%, 850px\);[\s\S]*--composer-max:\s*840px/s);
   assert.match(styles, /\.model-badge\s*\{[^}]*rgba\(201,100,66,\.12\)/s);
   assert.match(styles, /\.new-chat\s*\{[^}]*background: var\(--near-black\);/s);
   assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--near-black\);/s);
@@ -261,6 +295,7 @@ test("theme keeps orange as a subtle accent instead of a dominant button color",
   assert.match(styles, /\.welcome-mark\s*\{[^}]*background: var\(--near-black\);/s);
   assert.doesNotMatch(styles, /--claude-orange/);
   assert.doesNotMatch(styles, /linear-gradient\(135deg, var\(--claude-orange\)/);
+  assert.doesNotMatch(styles, /#b85f3d/);
 });
 
 test("web UI declares every DOM id used by the app shell", () => {
