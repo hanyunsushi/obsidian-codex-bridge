@@ -27,6 +27,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleAdminBackupRun\(req, res\)/);
   assert.match(source, /return await this\.handleAdminBackupScheduleInstall\(req, res\)/);
   assert.match(source, /return this\.handleHistory\(req, res\)/);
+  assert.match(source, /return await this\.handleDeleteHistory\(req, res\)/);
 });
 
 test("triage routes use Sub2 identity, scope checks, and admin confirmation", () => {
@@ -147,20 +148,31 @@ test("settings UI does not present rating or complexity as QA capture thresholds
 
 test("history route requires login and lists only current user messages", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
-  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  publicRequestUser/);
+  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleDeleteHistory/);
+  const handleDeleteHistory = source.match(/async handleDeleteHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  publicBackupSettings/);
 
   assert.match(source, /url\.pathname === "\/api\/history"/);
+  assert.match(source, /req\.method === "DELETE"/);
+  assert.match(source, /return await this\.handleDeleteHistory\(req, res\)/);
   assert.ok(handleHistory, "handleHistory should exist before publicRequestUser");
+  assert.ok(handleDeleteHistory, "handleDeleteHistory should exist before publicBackupSettings");
   assert.match(handleHistory[0], /const user = this\.requireRequestUser\(req\)/);
   assert.match(handleHistory[0], /listUserMessages\(\{ state, settings, user/);
   assert.match(handleHistory[0], /messages: messages\.map\(summaryRecord\)/);
+  assert.match(handleDeleteHistory[0], /const user = this\.requireRequestUser\(req\)/);
+  assert.match(handleDeleteHistory[0], /normalizeThreadId/);
+  assert.match(handleDeleteHistory[0], /listUserThreads\(\{ state, settings, user, limit: Number\.MAX_SAFE_INTEGER \}\)/);
+  assert.match(handleDeleteHistory[0], /delete state\.messages\[message\.id\]/);
+  assert.match(handleDeleteHistory[0], /await this\.saveAll\(\)/);
+  assert.match(handleDeleteHistory[0], /deletedThreadId/);
+  assert.match(handleDeleteHistory[0], /threads: threads\.map\(summaryThread\)/);
 });
 
 test("ask stream persists a browser thread id and history returns grouped threads", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
   const handleAskStream = source.match(/async handleAskStream\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleRate/);
   const buildMessage = source.match(/buildMessage\(\{[\s\S]*?\n  \}\n\n  publicSettings/);
-  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  publicRequestUser/);
+  const handleHistory = source.match(/handleHistory\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleDeleteHistory/);
 
   assert.ok(handleAskStream, "handleAskStream should exist");
   assert.ok(buildMessage, "buildMessage should exist");

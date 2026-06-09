@@ -286,14 +286,26 @@ export function stylesCss() {
       border-radius: 12px;
       background: transparent;
       color: var(--charcoal);
-      padding: 8px 10px;
-      text-align: left;
       display: grid;
-      gap: 3px;
+      grid-template-columns: minmax(0, 1fr) 32px;
+      gap: 4px;
+      align-items: center;
+      padding: 3px 4px 3px 10px;
     }
 
     .history-row:hover {
       background: var(--sand-2);
+    }
+
+    .history-open {
+      min-width: 0;
+      min-height: 38px;
+      background: transparent;
+      color: inherit;
+      padding: 5px 0;
+      text-align: left;
+      display: grid;
+      gap: 3px;
     }
 
     .history-title {
@@ -308,6 +320,39 @@ export function stylesCss() {
       gap: 8px;
       color: var(--stone);
       font-size: 11px;
+    }
+
+    .history-delete {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--stone);
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      transition: opacity .16s ease, background .16s ease, color .16s ease, transform .12s ease;
+    }
+
+    .history-row:hover .history-delete,
+    .history-delete:focus-visible,
+    .history-delete.is-confirming {
+      opacity: 1;
+    }
+
+    .history-delete:hover {
+      background: rgba(181,51,51,.08);
+      color: var(--crimson);
+    }
+
+    .history-delete.is-confirming {
+      background: rgba(181,51,51,.12);
+      color: var(--crimson);
+      box-shadow: inset 0 0 0 1px rgba(181,51,51,.2);
+    }
+
+    .history-delete:active {
+      transform: scale(.96);
     }
 
     .history-empty {
@@ -1414,6 +1459,10 @@ export function stylesCss() {
       padding: 0 10px;
       min-height: 30px;
       margin-top: 0;
+    }
+
+    #scopePanel #reload {
+      margin-top: 16px;
     }
 
     .route-panel {

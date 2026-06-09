@@ -55,12 +55,14 @@ test("sidebar collapse control uses hamburger icon and is hidden inside mobile d
 test("knowledge scope controls live in a route page instead of a permanent sidebar card", () => {
   const html = indexHtml();
   const js = appJs();
+  const styles = stylesCss();
 
   assert.doesNotMatch(html, /id="scopeCard"/);
   assert.match(html, /id="scopePanel"/);
   assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
   assert.match(js, /scopePanel: document\.getElementById\("scopePanel"\)/);
   assert.match(js, /setRoute\("scope"\)/);
+  assert.match(styles, /#scopePanel #reload\s*\{[^}]*margin-top: 16px;/s);
 });
 
 test("sidebar route pages do not duplicate navigation with return chat buttons", () => {
@@ -267,6 +269,7 @@ test("main chat uses Claude Code thinking microcopy instead of Chinese loading t
 test("web UI loads persistent per-user history and restores selected Q&A", () => {
   const html = indexHtml();
   const js = appJs();
+  const styles = stylesCss();
 
   assert.match(html, /搜索历史问答/);
   assert.match(js, /historyThreads: \[\]/);
@@ -276,11 +279,21 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /\/api\/history/);
   assert.match(js, /state\.historyThreads = result\.threads \|\| groupClientHistory\(state\.messages\)/);
   assert.match(js, /function openHistoryThread/);
+  assert.match(js, /function deleteHistoryThread/);
+  assert.match(js, /class="history-open"/);
+  assert.match(js, /class="history-delete"/);
   assert.match(js, /openHistoryThread\(thread\)/);
+  assert.match(js, /deleteHistoryThread\(thread, event\.currentTarget\)/);
+  assert.match(js, /api\("\/api\/history\/" \+ encodeURIComponent\(thread\.id\)/);
+  assert.match(js, /method: "DELETE"/);
+  assert.match(js, /dataset\.confirming/);
   assert.match(js, /threadId: state\.currentThreadId/);
   assert.match(js, /addMessage\("user", item\.question, "user"\)/);
   assert.match(js, /addRating\(assistant, item\)/);
   assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);
+  assert.match(styles, /\.history-open/);
+  assert.match(styles, /\.history-delete/);
+  assert.match(styles, /\.history-delete\.is-confirming/);
 });
 
 test("theme uses terracotta for committed primary actions without dominating surfaces", () => {

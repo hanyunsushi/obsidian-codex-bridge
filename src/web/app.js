@@ -1033,20 +1033,62 @@ function renderHistory() {
   }
   els.historyList.innerHTML = "";
   for (const thread of state.historyThreads) {
-    const row = document.createElement("button");
-    row.type = "button";
+    const row = document.createElement("article");
     row.className = "history-row";
     row.dataset.title = [thread.title, ...(thread.messages || []).map((message) => message.question)].join(" ");
-    row.innerHTML = '<span class="history-title"></span><span class="history-meta"><span></span><span></span></span>';
+    row.innerHTML = '<button class="history-open" type="button"><span class="history-title"></span><span class="history-meta"><span></span><span></span></span></button><button class="history-delete" type="button" aria-label="删除历史对话" title="删除历史对话"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4h6m-8 4h10m-9 0 .7 12h6.6L16 8M10 11v6m4-6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     row.querySelector(".history-title").textContent = thread.title || "未命名问答";
     const meta = row.querySelectorAll(".history-meta span");
     meta[0].textContent = (thread.scopeId || "问答") + (thread.messageCount > 1 ? " · " + thread.messageCount + " 条" : "");
     meta[1].textContent = formatHistoryTime(thread.updatedAt || thread.createdAt);
-    row.addEventListener("click", () => {
+    row.querySelector(".history-open").addEventListener("click", () => {
       openHistoryThread(thread);
       closeDrawer();
     });
+    row.querySelector(".history-delete").addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteHistoryThread(thread, event.currentTarget);
+    });
     els.historyList.appendChild(row);
+  }
+}
+
+async function deleteHistoryThread(thread, button) {
+  if (!thread?.id || !button) return;
+  if (button.dataset.confirming !== "true") {
+    button.dataset.confirming = "true";
+    button.classList.add("is-confirming");
+    button.setAttribute("aria-label", "再次点击确认删除历史对话");
+    button.title = "再次点击确认删除";
+    clearTimeout(button._confirmTimer);
+    button._confirmTimer = setTimeout(() => {
+      button.dataset.confirming = "false";
+      button.classList.remove("is-confirming");
+      button.setAttribute("aria-label", "删除历史对话");
+      button.title = "删除历史对话";
+    }, 2400);
+    return;
+  }
+
+  clearTimeout(button._confirmTimer);
+  button.disabled = true;
+  try {
+    const result = await api("/api/history/" + encodeURIComponent(thread.id), {
+      method: "DELETE",
+      body: "{}",
+    });
+    state.messages = result.messages || [];
+    state.historyThreads = result.threads || groupClientHistory(state.messages);
+    if (state.currentThreadId === thread.id) clearThread();
+    else renderHistory();
+    showToast("历史对话已删除", "success");
+  } catch (error) {
+    button.disabled = false;
+    button.dataset.confirming = "false";
+    button.classList.remove("is-confirming");
+    button.setAttribute("aria-label", "删除历史对话");
+    button.title = "删除历史对话";
+    showInlineError(error.message);
   }
 }
 

@@ -146,6 +146,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/admin/backup/schedule/install") return await this.handleAdminBackupScheduleInstall(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "GET" && url.pathname === "/api/history") return this.handleHistory(req, res);
+      if (req.method === "DELETE" && /^\/api\/history\/[^/]+$/.test(url.pathname)) return await this.handleDeleteHistory(req, res);
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
@@ -769,6 +770,39 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const messages = listUserMessages({ state, settings, user, limit: 50 });
     const threads = listUserThreads({ state, settings, user, limit: 50 });
     this.sendJson(res, {
+      threads: threads.map(summaryThread),
+      messages: messages.map(summaryRecord),
+    });
+  }
+
+  async handleDeleteHistory(req, res) {
+    const user = this.requireRequestUser(req);
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const threadId = normalizeThreadId(decodeURIComponent(url.pathname.slice("/api/history/".length)));
+    if (!threadId) throw Object.assign(new Error("Invalid history thread id."), { status: 400 });
+
+    const state = this.getState();
+    const settings = this.getSettings();
+    const thread = listUserThreads({ state, settings, user, limit: Number.MAX_SAFE_INTEGER })
+      .find((item) => item.id === threadId);
+    if (!thread) throw Object.assign(new Error("History thread not found."), { status: 404 });
+
+    let deleted = 0;
+    for (const message of thread.messages || []) {
+      if (message.userId === user.id && state.messages?.[message.id]) {
+        delete state.messages[message.id];
+        deleted += 1;
+      }
+    }
+
+    if (!deleted) throw Object.assign(new Error("History thread not found."), { status: 404 });
+    await this.saveAll();
+
+    const messages = listUserMessages({ state, settings, user, limit: 50 });
+    const threads = listUserThreads({ state, settings, user, limit: 50 });
+    this.sendJson(res, {
+      deletedThreadId: threadId,
+      deletedCount: deleted,
       threads: threads.map(summaryThread),
       messages: messages.map(summaryRecord),
     });
