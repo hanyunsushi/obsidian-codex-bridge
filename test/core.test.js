@@ -91,10 +91,17 @@ test("QA suggestions appear for any unrated knowledge-gap answer", () => {
   assert.deepEqual(buildQaSuggestion({ message: eligibleGap }), {
     knowledgeGap: true,
     canConfirm: true,
+    dismissed: false,
     reason: "knowledge_gap",
   });
   assert.equal(buildQaSuggestion({ message: sourcedAnswer }).canConfirm, false);
   assert.equal(buildQaSuggestion({ message: { ...eligibleGap, qaFile: "00-qa/a.md" } }).canConfirm, false);
+  assert.deepEqual(buildQaSuggestion({ message: { ...eligibleGap, qaDismissed: true } }), {
+    knowledgeGap: true,
+    canConfirm: false,
+    dismissed: true,
+    reason: "knowledge_gap",
+  });
 });
 
 test("user trust drops when ratings are repeatedly far from the weighted average", () => {

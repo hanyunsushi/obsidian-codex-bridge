@@ -14,6 +14,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleAskStream\(req, res\)/);
   assert.match(source, /return await this\.handleRate\(req, res\)/);
   assert.match(source, /return await this\.handleQaConfirm\(req, res\)/);
+  assert.match(source, /return await this\.handleQaDismiss\(req, res\)/);
   assert.match(source, /return this\.handleTriageRecords\(req, res\)/);
   assert.match(source, /return await this\.handleTriageAgent\(req, res\)/);
   assert.match(source, /return await this\.handleTriagePropose\(req, res\)/);
@@ -113,10 +114,12 @@ test("cloudflare backup admin routes store token in Keychain and never return it
 test("rating records feedback only and QA write-back requires explicit confirmation", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
   const handleRate = source.match(/async handleRate\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleQaConfirm/);
-  const handleQaConfirm = source.match(/async handleQaConfirm\(req, res\) \{[\s\S]*?\n  \}\n\n  buildMessage/);
+  const handleQaConfirm = source.match(/async handleQaConfirm\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleQaDismiss/);
+  const handleQaDismiss = source.match(/async handleQaDismiss\(req, res\) \{[\s\S]*?\n  \}\n\n  handleTriageRecords/);
 
   assert.ok(handleRate, "handleRate should be followed by handleQaConfirm");
   assert.ok(handleQaConfirm, "handleQaConfirm should exist");
+  assert.ok(handleQaDismiss, "handleQaDismiss should exist");
   assert.doesNotMatch(handleRate[0], /appendQaRecord/);
   assert.match(handleRate[0], /qaSuggestion: buildQaSuggestion/);
   assert.match(handleQaConfirm[0], /appendQaRecord/);
@@ -124,6 +127,14 @@ test("rating records feedback only and QA write-back requires explicit confirmat
   assert.doesNotMatch(handleQaConfirm[0], /lastUserRating/);
   assert.doesNotMatch(handleQaConfirm[0], /isQaEligible/);
   assert.match(source, /url\.pathname === "\/api\/qa\/confirm"/);
+  assert.match(source, /url\.pathname === "\/api\/qa\/dismiss"/);
+  assert.match(handleQaDismiss[0], /this\.requireRequestUser\(req\)/);
+  assert.match(handleQaDismiss[0], /assertUserCanAccessScope/);
+  assert.match(handleQaDismiss[0], /message\.userId !== requestUser\.id && !isAdminUser\(requestUser\)/);
+  assert.match(handleQaDismiss[0], /message\.qaDismissed = true/);
+  assert.match(handleQaDismiss[0], /message\.qaDismissedAt = new Date\(\)\.toISOString\(\)/);
+  assert.match(handleQaDismiss[0], /qaSuggestion: buildQaSuggestion/);
+  assert.match(source, /qaDismissed: record\.qaDismissed === true/);
 });
 
 test("settings UI does not present rating or complexity as QA capture thresholds", () => {

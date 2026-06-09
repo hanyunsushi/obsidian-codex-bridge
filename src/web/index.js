@@ -264,7 +264,7 @@ export function indexHtml() {
                     <h2>确认队列</h2>
                     <p>管理员确认后写入 inbox；正式文档晋升也在这里确认。</p>
                   </div>
-                  <button class="bridge-full-btn secondary compact-action" id="triageReloadBtn" type="button">刷新</button>
+                  <button class="bridge-full-btn secondary compact-action" id="triageReloadBtn" type="button">刷新确认队列</button>
                 </div>
                 <div class="triage-list" id="triageList">
                   <div class="qa-empty">暂无 triage 记录。</div>

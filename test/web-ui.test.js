@@ -209,12 +209,17 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.match(js, /function renderQaSuggestion/);
   assert.match(js, /检测到知识库空白，是否将本 Q&A 写入知识库/);
   assert.match(js, /\/api\/qa\/confirm/);
+  assert.match(js, /\/api\/qa\/dismiss/);
+  assert.match(js, /message\?\.qaDismissed === true/);
+  assert.match(js, /suggestion\?\.dismissed === true/);
+  assert.match(js, /state\.messages = state\.messages\.map/);
   assert.match(js, /qaSuggestion/);
   assert.match(js, /renderQaSuggestion\(assistant, finalMessage, finalMessage\.qaSuggestion\)/);
   assert.match(js, /const bubble = messageNode\.querySelector\("\.bubble"\) \|\| messageNode/);
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);
+  assert.match(styles, /\.qa-confirm-yes\s*\{[^}]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.qa-confirm\s*\{[^}]*width: 100%;/s);
   assert.match(styles, /\.qa-confirm-actions button\s*\{[^}]*white-space: nowrap;/s);
   assert.match(styles, /\.message\.assistant \.message-body\s*\{[^}]*justify-self: stretch;/s);
@@ -243,11 +248,17 @@ test("main chat uses Claude Code thinking microcopy instead of Chinese loading t
   assert.match(js, /"Whatchamacalliting"/);
   assert.match(js, /function startThinkingMicrocopy/);
   assert.match(js, /function stopThinkingMicrocopy/);
+  assert.match(js, /function formatThoughtDuration/);
+  assert.match(js, /function setThoughtMeta/);
+  assert.match(js, /Thought for /);
+  assert.match(js, /dataset\.thinkingVerb/);
   assert.match(js, /class="thinking-line"/);
   assert.match(js, /class="thinking-word"/);
   assert.match(js, /setStatus\("Working…", "thinking"\)/);
+  assert.doesNotMatch(js, /setInterval\(\(\) => setThinkingMicrocopy/);
   assert.doesNotMatch(js, /setStatus\("思考中"/);
   assert.doesNotMatch(js, /思考中/);
+  assert.match(styles, /\.thought-meta/);
   assert.match(styles, /\.thinking-line/);
   assert.match(styles, /\.thinking-word\s*\{[^}]*color: var\(--accent\);/s);
   assert.match(styles, /\.bridge-thinking/);
@@ -272,7 +283,7 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);
 });
 
-test("theme keeps orange as a subtle accent instead of a dominant button color", () => {
+test("theme uses terracotta for committed primary actions without dominating surfaces", () => {
   const styles = stylesCss();
 
   assert.match(styles, /--bg:\s*#f5f4ed/);
@@ -290,7 +301,12 @@ test("theme keeps orange as a subtle accent instead of a dominant button color",
   assert.match(styles, /@media \(min-width: 1440px\)[\s\S]*\.thread\s*\{[\s\S]*width: min\(100%, 850px\);[\s\S]*--composer-max:\s*840px/s);
   assert.match(styles, /\.model-badge\s*\{[^}]*rgba\(201,100,66,\.12\)/s);
   assert.match(styles, /\.new-chat\s*\{[^}]*background: var\(--near-black\);/s);
-  assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.share-btn\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.qa-confirm-yes\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.triage-send-btn\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /#triageReloadBtn,[\s\S]*#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{[\s\S]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.backup-schedule-toggle input:checked \+ \.switch-ui\s*\{[^}]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
   assert.match(styles, /\.welcome-mark\s*\{[^}]*background: var\(--near-black\);/s);
   assert.doesNotMatch(styles, /--claude-orange/);

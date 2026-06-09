@@ -211,7 +211,7 @@ const CLAUDE_THINKING_VERBS = Object.freeze([
   "Zigzagging",
 ]);
 
-let activeThinkingTimer = null;
+let activeThoughtTimer = null;
 let lastThinkingVerb = "";
 
 const els = {
@@ -422,18 +422,39 @@ function setThinkingMicrocopy(node, verb = pickClaudeThinkingVerb()) {
   setStatus(label, "thinking");
 }
 
+function formatThoughtDuration(elapsedMs = 0) {
+  const seconds = Math.max(1, Math.round(Number(elapsedMs || 0) / 1000));
+  return seconds + "s";
+}
+
+function setThoughtMeta(node, elapsedMs) {
+  const bubble = node?.querySelector(".bubble");
+  if (!bubble) return;
+  let meta = bubble.querySelector(".thought-meta");
+  if (!meta) {
+    meta = document.createElement("div");
+    meta.className = "thought-meta";
+    bubble.prepend(meta);
+  }
+  meta.textContent = "Thought for " + formatThoughtDuration(elapsedMs);
+}
+
 function stopThinkingMicrocopy(resetStatus = false) {
-  if (activeThinkingTimer) {
-    clearInterval(activeThinkingTimer);
-    activeThinkingTimer = null;
+  if (activeThoughtTimer) {
+    clearInterval(activeThoughtTimer);
+    activeThoughtTimer = null;
   }
   if (resetStatus) setStatus("就绪", "status");
 }
 
 function startThinkingMicrocopy(node) {
   stopThinkingMicrocopy(false);
-  setThinkingMicrocopy(node, "Drizzling");
-  activeThinkingTimer = setInterval(() => setThinkingMicrocopy(node), 1700);
+  const startedAt = Number(node?.dataset.thoughtStartedAt || Date.now());
+  const verb = node?.dataset.thinkingVerb || pickClaudeThinkingVerb();
+  if (node) node.dataset.thinkingVerb = verb;
+  setThinkingMicrocopy(node, verb);
+  setThoughtMeta(node, 0);
+  activeThoughtTimer = setInterval(() => setThoughtMeta(node, Date.now() - startedAt), 1000);
   return () => stopThinkingMicrocopy(false);
 }
 
@@ -792,7 +813,11 @@ function addMessage(role, text, type = role) {
 
 function createTypingMessage() {
   const node = addMessage("assistant", "", "assistant");
+  const verb = pickClaudeThinkingVerb();
+  node.dataset.thoughtStartedAt = String(Date.now());
+  node.dataset.thinkingVerb = verb;
   node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>';
+  node.querySelector(".thinking-word").textContent = verb + "…";
   return node;
 }
 
@@ -800,8 +825,10 @@ function setAssistantText(node, text) {
   const bubble = node.querySelector(".bubble");
   let body = bubble.querySelector(".bridge-text");
   if (!body) {
-    bubble.innerHTML = '<div class="bridge-text"></div>';
-    body = bubble.querySelector(".bridge-text");
+    bubble.querySelector(".thinking-line")?.remove();
+    body = document.createElement("div");
+    body.className = "bridge-text";
+    bubble.appendChild(body);
   }
   body.textContent = text;
 }
@@ -856,6 +883,7 @@ function addRating(node, message) {
 function renderQaSuggestion(messageNode, message, suggestion) {
   const bubble = messageNode.querySelector(".bubble") || messageNode;
   bubble.querySelector(".qa-confirm")?.remove();
+  if (message?.qaDismissed === true || suggestion?.dismissed === true) return;
   if (!suggestion?.canConfirm) return;
 
   const box = document.createElement("div");
@@ -883,7 +911,23 @@ function renderQaSuggestion(messageNode, message, suggestion) {
     }
   });
   box.querySelector(".qa-confirm-no").addEventListener("click", () => {
-    box.remove();
+    const button = box.querySelector(".qa-confirm-no");
+    button.disabled = true;
+    note.textContent = "已记住本次选择...";
+    api("/api/qa/dismiss", {
+      method: "POST",
+      body: JSON.stringify({ messageId: message.id }),
+    }).then(async (result) => {
+      Object.assign(message, result.message || {});
+      message.qaDismissed = true;
+      message.qaSuggestion = result.qaSuggestion || message.qaSuggestion || { canConfirm: false, dismissed: true };
+      state.messages = state.messages.map((item) => item.id === message.id ? { ...item, ...message } : item);
+      box.remove();
+      await loadHistory();
+    }).catch((error) => {
+      note.textContent = error.message;
+      button.disabled = false;
+    });
   });
   bubble.appendChild(box);
 }
@@ -951,6 +995,7 @@ async function ask(question) {
     if (streamError) throw streamError;
     if (finalMessage) {
       state.currentThreadId = finalMessage.threadId || state.currentThreadId;
+      setThoughtMeta(assistant, finalMessage.elapsedMs);
       setAssistantText(assistant, finalMessage.answer);
       renderSources(assistant, finalMessage.sources || []);
       addRating(assistant, finalMessage);
@@ -959,6 +1004,7 @@ async function ask(question) {
       await loadHistory();
       await loadPublicState();
     } else if (!assistant.querySelector(".bridge-text")?.textContent.trim()) {
+      setThoughtMeta(assistant, Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()));
       setAssistantText(assistant, "没有收到回答。");
     }
     updateScopeHint();
@@ -1012,6 +1058,7 @@ function openHistoryThread(thread) {
   for (const item of (thread.messages || [])) {
     addMessage("user", item.question, "user");
     const assistant = addMessage("assistant", item.answer || "", "assistant");
+    setThoughtMeta(assistant, item.elapsedMs);
     renderSources(assistant, item.sources || []);
     addRating(assistant, item);
     renderQaSuggestion(assistant, item, item.qaSuggestion);

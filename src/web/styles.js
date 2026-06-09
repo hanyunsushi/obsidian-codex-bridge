@@ -602,6 +602,17 @@ export function stylesCss() {
       background: #f0eee6;
     }
 
+    .share-btn {
+      background: var(--terracotta);
+      color: var(--ivory);
+      box-shadow: 0 0 0 1px rgba(201,100,66,.18), rgba(201,100,66,.16) 0 8px 22px;
+    }
+
+    .share-btn:hover {
+      background: var(--accent-2);
+      color: var(--ivory);
+    }
+
     .account-head {
       padding: 12px;
       display: flex;
@@ -824,6 +835,15 @@ export function stylesCss() {
       overflow-wrap: anywhere;
     }
 
+    .thought-meta {
+      margin-bottom: 8px;
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.25;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
     .sources-box {
       margin-top: 12px;
       border-top: 1px solid var(--border-soft);
@@ -992,8 +1012,13 @@ export function stylesCss() {
     }
 
     .qa-confirm-yes {
-      background: var(--near-black);
+      background: var(--terracotta);
       color: var(--ivory);
+      box-shadow: 0 0 0 1px rgba(201,100,66,.18);
+    }
+
+    .qa-confirm-yes:hover {
+      background: var(--accent-2);
     }
 
     .qa-confirm-no {
@@ -1174,17 +1199,17 @@ export function stylesCss() {
       width: 38px;
       height: 38px;
       border-radius: 13px;
-      background: var(--near-black);
+      background: var(--terracotta);
       color: var(--ivory);
       display: grid;
       place-items: center;
-      box-shadow: 0 0 0 1px rgba(20,20,19,.12);
+      box-shadow: 0 0 0 1px rgba(201,100,66,.18), rgba(201,100,66,.18) 0 8px 22px;
       transition: transform .12s ease, background .16s ease, opacity .16s ease;
     }
 
     .send-btn:hover {
       transform: translateY(-1px);
-      background: #242421;
+      background: var(--accent-2);
     }
 
     .send-btn:disabled {
@@ -1299,6 +1324,7 @@ export function stylesCss() {
       background: var(--near-black);
       color: var(--ivory);
       font-weight: 700;
+      transition: transform .12s ease, background .16s ease, color .16s ease, opacity .16s ease;
     }
 
     .bridge-auth-actions button {
@@ -1313,6 +1339,37 @@ export function stylesCss() {
     .bridge-full-btn.secondary {
       background: var(--sand);
       color: var(--near-black);
+      box-shadow: inset 0 0 0 1px var(--ring-color);
+    }
+
+    #triageReloadBtn,
+    #backupRunBtn,
+    #backupInstallScheduleBtn,
+    .bridge-full-btn.save-permissions {
+      background: var(--terracotta);
+      color: var(--ivory);
+      box-shadow: 0 0 0 1px rgba(201,100,66,.18), rgba(201,100,66,.14) 0 8px 22px;
+    }
+
+    #triageReloadBtn:hover,
+    #backupRunBtn:hover,
+    #backupInstallScheduleBtn:hover,
+    .bridge-full-btn.save-permissions:hover {
+      background: var(--accent-2);
+      color: var(--ivory);
+    }
+
+    #triageReloadBtn:active,
+    #backupRunBtn:active,
+    #backupInstallScheduleBtn:active,
+    .bridge-full-btn.save-permissions:active,
+    .bridge-full-btn:active {
+      transform: translateY(1px) scale(.99);
+    }
+
+    .bridge-full-btn.save-permissions:disabled {
+      background: var(--sand);
+      color: var(--stone);
       box-shadow: inset 0 0 0 1px var(--ring-color);
     }
 
@@ -1645,9 +1702,14 @@ export function stylesCss() {
       border-radius: 14px;
       display: grid;
       place-items: center;
-      background: var(--near-black);
+      background: var(--terracotta);
       color: var(--ivory);
+      box-shadow: 0 0 0 1px rgba(201,100,66,.18), rgba(201,100,66,.16) 0 8px 22px;
       transition: transform .12s ease, background .16s ease;
+    }
+
+    .triage-send-btn:not(:disabled):hover {
+      background: var(--accent-2);
     }
 
     .triage-send-btn:disabled {
@@ -1962,8 +2024,8 @@ export function stylesCss() {
     }
 
     .backup-schedule-toggle input:checked + .switch-ui {
-      background: var(--near-black);
-      border-color: var(--near-black);
+      background: var(--terracotta);
+      border-color: var(--terracotta);
     }
 
     .backup-schedule-toggle input:checked + .switch-ui::after {

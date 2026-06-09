@@ -149,6 +149,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
+      if (req.method === "POST" && url.pathname === "/api/qa/dismiss") return await this.handleQaDismiss(req, res);
       if (req.method === "GET" && url.pathname === "/api/triage/records") return this.handleTriageRecords(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/agent") return await this.handleTriageAgent(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/propose") return await this.handleTriagePropose(req, res);
@@ -525,6 +526,30 @@ class ObsidianCodexBridgePlugin extends Plugin {
     });
   }
 
+  async handleQaDismiss(req, res) {
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const state = this.getState();
+    const message = state.messages[body.messageId];
+    if (!message) throw Object.assign(new Error("Message not found"), { status: 404 });
+
+    const requestUser = this.requireRequestUser(req);
+    const scope = resolveScope(settings, message.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user: requestUser, state, settings, scopeId: scope.id });
+    if (message.userId !== requestUser.id && !isAdminUser(requestUser)) {
+      throw Object.assign(new Error("User cannot dismiss QA prompt for this message."), { status: 403 });
+    }
+
+    message.qaDismissed = true;
+    message.qaDismissedAt = new Date().toISOString();
+    message.updatedAt = message.qaDismissedAt;
+    await this.saveAll();
+    this.sendJson(res, {
+      message: summaryRecord(message),
+      qaSuggestion: buildQaSuggestion({ message }),
+    });
+  }
+
   handleTriageRecords(req, res) {
     const user = this.requireRequestUser(req);
     const state = this.getState();
@@ -877,8 +902,11 @@ function summaryRecord(record) {
     sources: record.sources,
     provider: record.provider,
     complexity: record.complexity,
+    elapsedMs: record.elapsedMs,
     averageRating: record.averageRating,
     qaFile: record.qaFile,
+    qaDismissed: record.qaDismissed === true,
+    qaDismissedAt: record.qaDismissedAt,
     risk: record.risk,
     createdAt: record.createdAt,
     qaSuggestion: buildQaSuggestion({ message: record }),
