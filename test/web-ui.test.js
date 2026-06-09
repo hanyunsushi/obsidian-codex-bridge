@@ -124,14 +124,15 @@ test("backup route exposes daily Cloudflare R2 schedule controls", () => {
   assert.match(styles, /input:checked \+ \.switch-ui/);
 });
 
-test("knowledge triage route has a conversational Hermes agent UI and admin confirmation flow", () => {
+test("knowledge triage route has a conversational Codex Triage UI and admin confirmation flow", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
 
   assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
   assert.match(html, /id="triagePanel"/);
-  assert.match(html, /Hermes 知识分诊/);
+  assert.match(html, /Codex Triage/);
+  assert.match(html, /knowledge-triage/);
   assert.match(html, /id="triageAgentForm"/);
   assert.match(html, /id="triageAgentInput"/);
   assert.match(html, /id="triageAgentThread"/);
@@ -146,7 +147,8 @@ test("knowledge triage route has a conversational Hermes agent UI and admin conf
   assert.match(js, /\/api\/triage\/agent/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/confirm/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/promote/);
-  assert.match(js, /Hermes 正在分诊/);
+  assert.match(js, /Codex Triage 正在分诊/);
+  assert.doesNotMatch(html + js, /Hermes/i);
   assert.match(styles, /\.triage-list/);
   assert.match(styles, /\.triage-agent-thread/);
   assert.match(styles, /\.triage-agent-message/);

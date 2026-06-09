@@ -40,6 +40,33 @@ test("askWithCodexAgent delegates to codex-ai-agent bridgeAsk", async () => {
   assert.equal(events[0].delta, "回答");
 });
 
+test("askWithCodexAgent forwards skill context without treating it as a source", async () => {
+  const calls = [];
+  const plugin = {
+    async bridgeAsk(request) {
+      calls.push(request);
+      return { answer: "分诊结果" };
+    },
+  };
+  const app = { plugins: { plugins: { "codex-ai-agent": plugin } } };
+
+  const result = await askWithCodexAgent({
+    app,
+    settings: { agent: { pluginId: "codex-ai-agent" } },
+    scope: { id: "xinsha", label: "新沙", path: "新沙营销知识库", scopeRoot: "/vault/新沙营销知识库" },
+    question: "记录这条信息",
+    context: [
+      { kind: "skill", label: "knowledge-triage", path: "/Users/hinaw/.codex/skills/knowledge-triage/SKILL.md", text: "Knowledge Triage" },
+      { path: "新沙营销知识库/a.md", excerpt: "内容" },
+    ],
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].context[0].kind, "skill");
+  assert.equal(calls[0].context[0].label, "knowledge-triage");
+  assert.deepEqual(result.sources, ["新沙营销知识库/a.md"]);
+});
+
 test("askWithCodexAgent fails when codex-ai-agent has no bridgeAsk API", async () => {
   const app = { plugins: { plugins: { "codex-ai-agent": {} } } };
 
@@ -67,4 +94,14 @@ test("bridge plugin does not keep a direct Codex spawn path", () => {
   for (const [name, source] of coreFiles) {
     assert.doesNotMatch(source, /node:child_process|child_process|spawn\(/, `${name} must not spawn Codex directly`);
   }
+});
+
+test("codex-ai-agent patch prompt supports requested skill context", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const script = fs.readFileSync(path.join(root, "scripts/patch-codex-ai-agent.mjs"), "utf8");
+
+  assert.match(script, /kind === "skill"/);
+  assert.match(script, /\[Requested Codex skill: /);
+  assert.match(script, /skillText/);
+  assert.match(script, /sourceItems/);
 });

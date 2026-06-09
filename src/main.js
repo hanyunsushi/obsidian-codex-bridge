@@ -15,7 +15,7 @@ import { resolveScope } from "./core/scope.js";
 import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./core/sqlite-store.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
 import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, resolvePromotionTarget } from "./core/triage.js";
-import { buildTriageAgentQuestion, normalizeTriageAgentDecision, parseTriageAgentDecision } from "./core/triage-agent.js";
+import { buildKnowledgeTriageSkillContext, buildTriageAgentQuestion, normalizeTriageAgentDecision, parseTriageAgentDecision } from "./core/triage-agent.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
 import { deleteSecret, readSecret, writeSecret } from "./secret-store.js";
 import {
@@ -547,7 +547,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const input = String(body.message || "").trim();
     if (!input) throw Object.assign(new Error("Triage agent message is required."), { status: 400 });
 
-    const context = searchMarkdownScope({ scope, question: input, settings });
+    const context = [
+      buildKnowledgeTriageSkillContext(),
+      ...searchMarkdownScope({ scope, question: input, settings }),
+    ];
     const question = buildTriageAgentQuestion({ input, scope, user, isAdmin: isAdminUser(user) });
     const result = await askWithCodexAgent({
       app: this.app,
@@ -560,7 +563,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       decision: parseTriageAgentDecision(result.answer),
       fallbackReply: result.answer,
       input,
-      source: `Hermes triage: ${user.displayName || user.loginName || user.id}`,
+      source: `Codex Triage: ${user.displayName || user.loginName || user.id}`,
     });
 
     let record = null;

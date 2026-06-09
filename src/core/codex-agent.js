@@ -14,17 +14,23 @@ export async function askWithCodexAgent({ app, settings, scope, question, contex
     throw new Error(`${pluginId} bridgeAsk API is not available. Patch or reload codex-ai-agent first.`);
   }
 
+  const contextItems = Array.isArray(context) ? context : [];
+  const sourcePaths = contextItems
+    .filter((item) => item?.kind !== "skill")
+    .map((item) => item?.path)
+    .filter(Boolean);
+
   const result = await plugin.bridgeAsk({
     question,
     scope,
-    context,
+    context: contextItems,
     onEvent,
     signal,
   });
 
   return {
     answer: String(result?.answer || "").trim() || "知识库中未找到充分依据。",
-    sources: Array.isArray(result?.sources) ? result.sources : context.map((item) => item.path),
+    sources: Array.isArray(result?.sources) ? result.sources : sourcePaths,
     provider: "codex-ai-agent",
   };
 }

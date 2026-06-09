@@ -75,7 +75,8 @@ function bridgePatch() {
     const settings = this.getSettings ? this.getSettings() : {};
     const scope = normalizeScope(request.scope);
     const context = Array.isArray(request.context) ? request.context : [];
-    const sources = context.map((item) => item && item.path).filter(Boolean);
+    const sourceItems = context.filter((item) => item && item.kind !== "skill");
+    const sources = sourceItems.map((item) => item && item.path).filter(Boolean);
     const cwd = scope.scopeRoot || getVaultRoot(this);
     const defaultCodexBin = typeof L !== "undefined" ? L : "codex";
     const codexBin = process.env.CODEX_BIN || settings.codexBin || defaultCodexBin;
@@ -182,30 +183,58 @@ function bridgePatch() {
   }
 
   function buildBridgePrompt({ question, scope, context }) {
-    const contextText = context.length
-      ? context.map((item, index) => [
+    const skillItems = context.filter((item) => item && item.kind === "skill");
+    const sourceItems = context.filter((item) => item && item.kind !== "skill");
+    const skillText = skillItems.length
+      ? skillItems.map((item) => [
+          "[Requested Codex skill: " + (item.label || item.name || "unnamed") + "]",
+          item.path ? "Source: " + item.path : "",
+          "",
+          item.text || item.instructions || ""
+        ].filter(Boolean).join("\\n")).join("\\n\\n---\\n\\n")
+      : "";
+    const contextText = sourceItems.length
+      ? sourceItems.map((item, index) => [
           "## Source " + (index + 1) + ": " + (item.path || "unknown"),
           "",
           item.excerpt || item.text || ""
         ].join("\\n")).join("\\n\\n---\\n\\n")
       : "未在当前范围内预检索到命中的 Markdown 片段。";
-
-    return [
+    const lines = [
       "你正在通过 Obsidian 的 codex-ai-agent 插件被本地网页桥接调用。",
-      "请用中文回答用户问题。",
-      "只做问答和只读核查，不要修改文件，不要联网，不要访问当前允许范围之外的路径。",
-      "优先基于下方 Obsidian 知识库片段回答。若依据不足，直接说明知识库中未找到充分依据，并列出仍需补充的信息。",
-      "回答末尾必须给出依据文件列表，只列出实际使用的文件路径。",
+      "请用中文回答用户问题。"
+    ];
+
+    if (skillText) {
+      lines.push(
+        "本次请求显式选择了下方 Codex skill。必须按 skill 和用户任务执行；若它要求 JSON 或分诊输出，以用户问题中的格式要求为准。",
+        "不要直接修改文件，不要联网，不要访问当前允许范围之外的路径。实际写入只由 Obsidian Bridge 后端按权限完成。"
+      );
+    } else {
+      lines.push(
+        "只做问答和只读核查，不要修改文件，不要联网，不要访问当前允许范围之外的路径。",
+        "优先基于下方 Obsidian 知识库片段回答。若依据不足，直接说明知识库中未找到充分依据，并列出仍需补充的信息。",
+        "回答末尾必须给出依据文件列表，只列出实际使用的文件路径。"
+      );
+    }
+
+    lines.push(
       "",
       "当前允许范围：" + scope.label + " (" + scope.path + ")",
-      "当前工作目录：" + (scope.scopeRoot || scope.path),
+      "当前工作目录：" + (scope.scopeRoot || scope.path)
+    );
+    if (skillText) {
+      lines.push("", "已加载 Codex Skill：", skillText);
+    }
+    lines.push(
       "",
       "用户问题：",
       question,
       "",
       "可用知识库片段：",
       contextText
-    ].join("\\n");
+    );
+    return lines.join("\\n");
   }
 })();
 ${PATCH_END}`;

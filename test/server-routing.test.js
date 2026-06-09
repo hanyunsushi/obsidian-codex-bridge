@@ -45,6 +45,7 @@ test("triage routes use Sub2 identity, scope checks, and admin confirmation", ()
   assert.match(agent[0], /this\.requireRequestUser\(req\)/);
   assert.match(agent[0], /assertUserCanAccessScope/);
   assert.match(agent[0], /buildTriageAgentQuestion/);
+  assert.match(agent[0], /buildKnowledgeTriageSkillContext/);
   assert.match(agent[0], /askWithCodexAgent/);
   assert.match(agent[0], /parseTriageAgentDecision/);
   assert.match(agent[0], /normalizeTriageAgentDecision/);

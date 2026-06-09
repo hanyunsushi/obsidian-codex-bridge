@@ -1,4 +1,34 @@
-const DEFAULT_AGENT_NAME = "Hermes";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const TRIAGE_AGENT_NAME = "Codex Triage";
+const KNOWLEDGE_TRIAGE_SKILL = "knowledge-triage";
+const DEFAULT_SKILL_PATH = path.join(os.homedir(), ".codex", "skills", KNOWLEDGE_TRIAGE_SKILL, "SKILL.md");
+const FALLBACK_SKILL_TEXT = `# Knowledge Triage
+
+Core Rule: the user owns classification. For 新沙 default phrases, write to the 新沙 inbox unless a formal document is explicitly named.
+
+Never promote inbox material into a formal knowledge document without explicit user confirmation.
+
+Use inbox-first, keep one active inbox file until it reaches 4 MB, and ask when the target knowledge base or area is unclear.`;
+
+export function buildKnowledgeTriageSkillContext(skillPath = DEFAULT_SKILL_PATH) {
+  let text = FALLBACK_SKILL_TEXT;
+  try {
+    if (fs.existsSync(skillPath)) {
+      text = fs.readFileSync(skillPath, "utf8");
+    }
+  } catch {
+    text = FALLBACK_SKILL_TEXT;
+  }
+  return {
+    kind: "skill",
+    label: KNOWLEDGE_TRIAGE_SKILL,
+    path: skillPath,
+    text,
+  };
+}
 
 export function buildTriageAgentQuestion({ input, scope, user, isAdmin }) {
   const scopeLabel = scope?.label || scope?.id || "当前范围";
@@ -8,9 +38,10 @@ export function buildTriageAgentQuestion({ input, scope, user, isAdmin }) {
     : "当前用户是普通用户。如果信息足够写入，Bridge 会先提交给管理员确认，不会直接写入。";
 
   return [
-    `你是 ${DEFAULT_AGENT_NAME}，一个独立的 Obsidian 知识分诊 agent。`,
+    `这是一个独立会话：${TRIAGE_AGENT_NAME}。`,
     "",
-    "你的任务不是普通聊天，而是根据 knowledge-triage 规则判断用户输入是否应该进入知识库收件箱。",
+    "本次请求已经显式加载 knowledge-triage skill。你必须按该 skill 判断用户输入是否应该进入知识库收件箱。",
+    "你的任务不是普通聊天，而是作为 Codex 的知识分诊任务给出可执行判断。",
     "规则：",
     "- 使用中文回复，语气简洁、像一个可靠的知识库编辑。",
     "- 优先执行 inbox-first：先进入收件箱，不直接晋升正式文档。",
@@ -32,7 +63,7 @@ export function buildTriageAgentQuestion({ input, scope, user, isAdmin }) {
       usage: "这条信息未来适合在哪类问题中复用",
       tag: "#未分类",
       maturity: "raw",
-      source: `${DEFAULT_AGENT_NAME} triage: ${login}`,
+      source: `${TRIAGE_AGENT_NAME}: ${login}`,
     }, null, 2),
     "",
     "用户输入：",
@@ -69,7 +100,7 @@ export function normalizeTriageAgentDecision({ decision, fallbackReply, input, s
     usage: String(raw.usage || raw.reason || "后续知识库问答复用").trim(),
     tag: normalizeTag(raw.tag || "#未分类"),
     maturity: String(raw.maturity || "raw").trim(),
-    source: String(raw.source || source || `${DEFAULT_AGENT_NAME} triage agent`).trim(),
+    source: String(raw.source || source || TRIAGE_AGENT_NAME).trim(),
   };
 }
 

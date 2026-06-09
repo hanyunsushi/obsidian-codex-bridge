@@ -242,29 +242,29 @@ export function indexHtml() {
             </button>
             <div class="route-hero">
               <span class="route-kicker">Knowledge Triage</span>
-              <h1>Hermes 知识分诊</h1>
-              <p>和独立知识分诊 agent 对话；它会按预设规则判断、整理并提交写入建议。</p>
+              <h1>Codex Triage</h1>
+              <p>独立的 Codex 分诊会话会加载 knowledge-triage skill，并把写入建议交给 Bridge 按权限处理。</p>
             </div>
             <div class="route-grid triage-grid">
               <section class="route-card triage-agent-card">
                 <div class="triage-agent-head">
-                  <div class="triage-agent-avatar">H</div>
+                  <div class="triage-agent-avatar">CT</div>
                   <div>
-                    <h2>Hermes</h2>
-                    <p>Knowledge Triage Agent</p>
+                    <h2>Codex Triage</h2>
+                    <p>knowledge-triage skill</p>
                   </div>
                 </div>
                 <div class="triage-agent-thread" id="triageAgentThread" aria-live="polite">
                   <article class="triage-agent-message agent">
-                    <strong>Hermes</strong>
-                    <p>把需要沉淀的事实、经验、口径或流程发给我。我会判断是否足够写入、整理成 inbox 条目，并交给 Bridge 按权限写入或等待管理员确认。</p>
+                    <strong>Codex Triage</strong>
+                    <p>把需要沉淀的事实、经验、口径或流程发给我。我会按 knowledge-triage skill 判断是否足够写入、整理成 inbox 条目，并交给 Bridge 按权限写入或等待管理员确认。</p>
                   </article>
                 </div>
                 <form id="triageAgentForm" class="triage-agent-form">
                   <textarea id="triageAgentInput" rows="3" placeholder="例如：把这段客户问答整理进新沙知识库，后续客服可复用..."></textarea>
                   <div class="triage-agent-actions">
                     <span class="triage-status" id="triageStatus">等待输入</span>
-                    <button class="bridge-full-btn" id="triageAgentSend" type="submit">发送给 Hermes</button>
+                    <button class="bridge-full-btn" id="triageAgentSend" type="submit">发送给 Codex Triage</button>
                   </div>
                 </form>
               </section>

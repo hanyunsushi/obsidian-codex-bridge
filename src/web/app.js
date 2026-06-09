@@ -508,7 +508,7 @@ function updateTriageState() {
   } else if (isCurrentUserAdmin()) {
     els.triageStatus.textContent = "管理员对话确认后可直接写入当前范围 inbox。";
   } else {
-    els.triageStatus.textContent = "Hermes 整理后会提交管理员确认写入。";
+    els.triageStatus.textContent = "Codex Triage 整理后会提交管理员确认写入。";
   }
 }
 
@@ -1165,7 +1165,7 @@ function addTriageAgentMessage(role, text, meta = "") {
   const item = document.createElement("article");
   item.className = "triage-agent-message " + role;
   item.innerHTML = '<strong></strong><p></p><small></small>';
-  item.querySelector("strong").textContent = role === "user" ? "你" : "Hermes";
+  item.querySelector("strong").textContent = role === "user" ? "你" : "Codex Triage";
   item.querySelector("p").textContent = text;
   const small = item.querySelector("small");
   if (meta) small.textContent = meta;
@@ -1181,7 +1181,7 @@ async function submitTriageAgent() {
   if (!message) return;
   els.triageAgentInput.value = "";
   els.triageAgentSend.disabled = true;
-  els.triageStatus.textContent = "Hermes 正在分诊...";
+  els.triageStatus.textContent = "Codex Triage 正在分诊...";
   addTriageAgentMessage("user", message);
   const pending = addTriageAgentMessage("agent", "正在读取当前范围并整理写入建议...");
   const result = await api("/api/triage/agent", {
