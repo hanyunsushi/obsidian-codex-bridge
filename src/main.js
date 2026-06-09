@@ -12,6 +12,7 @@ import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
 import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./core/sqlite-store.js";
 import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
+import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, resolvePromotionTarget } from "./core/triage.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
 import {
   assertUserCanAccessScope,
@@ -140,6 +141,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
+      if (req.method === "GET" && url.pathname === "/api/triage/records") return this.handleTriageRecords(req, res);
+      if (req.method === "POST" && url.pathname === "/api/triage/propose") return await this.handleTriagePropose(req, res);
+      if (req.method === "POST" && /^\/api\/triage\/[^/]+\/confirm$/.test(url.pathname)) return await this.handleTriageConfirm(req, res);
+      if (req.method === "POST" && /^\/api\/triage\/[^/]+\/promote$/.test(url.pathname)) return await this.handleTriagePromote(req, res);
       return this.sendJson(res, { error: "Not found" }, 404);
     } catch (error) {
       this.sendJson(res, { error: error.message || "Internal error" }, error.status || 500);
@@ -430,6 +435,123 @@ class ObsidianCodexBridgePlugin extends Plugin {
     });
   }
 
+  handleTriageRecords(req, res) {
+    const user = this.requireRequestUser(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const records = Object.values(state.triageRecords || {})
+      .filter((record) => canSeeTriageRecord({ record, user, state, settings }))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 100)
+      .map(summaryTriageRecord);
+    this.sendJson(res, { records, isAdmin: isAdminUser(user) });
+  }
+
+  async handleTriagePropose(req, res) {
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const state = this.getState();
+    const user = this.requireRequestUser(req);
+    const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    const input = normalizeTriageInput(body, settings);
+    const now = new Date().toISOString();
+    const record = {
+      id: `triage_${crypto.randomUUID()}`,
+      userId: user.id,
+      userName: user.displayName || user.loginName || user.id,
+      scopeId: scope.id,
+      status: isAdminUser(user) ? "written" : "pending_write",
+      ...input,
+      inboxFile: null,
+      promotionTarget: null,
+      promotionFile: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (isAdminUser(user)) {
+      record.inboxFile = appendTriageInbox({ scope, settings, record });
+      record.confirmedBy = user.id;
+      record.confirmedAt = now;
+    }
+
+    if (!state.triageRecords) state.triageRecords = {};
+    state.triageRecords[record.id] = record;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "written" ? "已写入收件箱。" : "已提交管理员确认。" }, 201);
+  }
+
+  async handleTriageConfirm(req, res) {
+    const admin = this.requireAdminUser(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const id = decodeURIComponent(url.pathname.match(/^\/api\/triage\/([^/]+)\/confirm$/)?.[1] || "");
+    const record = state.triageRecords?.[id];
+    if (!record) throw Object.assign(new Error("Triage record not found."), { status: 404 });
+    const scope = resolveScope(settings, record.scopeId, this.getVaultRoot());
+    const now = new Date().toISOString();
+
+    if (record.status === "pending_write") {
+      record.inboxFile = appendTriageInbox({ scope, settings, record });
+      record.status = "written";
+      record.confirmedBy = admin.id;
+      record.confirmedAt = now;
+    } else if (record.status === "pending_promotion") {
+      record.promotionFile = appendTriagePromotion({ scope, record, targetPath: record.promotionTarget, adminUser: admin });
+      record.status = "promoted";
+      record.promotionConfirmedBy = admin.id;
+      record.promotionConfirmedAt = now;
+    } else {
+      throw Object.assign(new Error("This triage record is not waiting for confirmation."), { status: 400 });
+    }
+
+    record.updatedAt = now;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: "管理员确认完成。" });
+  }
+
+  async handleTriagePromote(req, res) {
+    const body = await readJson(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const user = this.requireRequestUser(req);
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const id = decodeURIComponent(url.pathname.match(/^\/api\/triage\/([^/]+)\/promote$/)?.[1] || "");
+    const record = state.triageRecords?.[id];
+    if (!record) throw Object.assign(new Error("Triage record not found."), { status: 404 });
+    const scope = resolveScope(settings, record.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    if (!isAdminUser(user) && record.userId !== user.id) {
+      throw Object.assign(new Error("User is not allowed to promote this triage record."), { status: 403 });
+    }
+    if (record.status !== "written") throw Object.assign(new Error("Only written triage records can be promoted."), { status: 400 });
+    const targetPath = String(body.targetPath || "").trim();
+    resolvePromotionTarget(scope, targetPath);
+    const now = new Date().toISOString();
+
+    if (isAdminUser(user)) {
+      record.promotionTarget = targetPath;
+      record.promotionFile = appendTriagePromotion({ scope, record, targetPath, adminUser: user });
+      record.status = "promoted";
+      record.promotionRequestedBy = user.id;
+      record.promotionRequestedAt = now;
+      record.promotionConfirmedBy = user.id;
+      record.promotionConfirmedAt = now;
+    } else {
+      record.status = "pending_promotion";
+      record.promotionTarget = targetPath;
+      record.promotionNote = String(body.note || "").trim();
+      record.promotionRequestedBy = user.id;
+      record.promotionRequestedAt = now;
+    }
+
+    record.updatedAt = now;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "promoted" ? "已晋升到正式文档。" : "已提交管理员确认晋升。" });
+  }
+
   buildMessage({ userId, scope, question, result, startedAt }) {
     const message = {
       id: `msg_${crypto.randomUUID()}`,
@@ -597,6 +719,42 @@ function summaryRecord(record) {
     createdAt: record.createdAt,
     qaSuggestion: buildQaSuggestion({ message: record }),
   };
+}
+
+function summaryTriageRecord(record) {
+  return {
+    id: record.id,
+    userId: record.userId,
+    userName: record.userName,
+    scopeId: record.scopeId,
+    status: record.status,
+    content: record.content,
+    usage: record.usage,
+    source: record.source,
+    tag: record.tag,
+    maturity: record.maturity,
+    inboxFile: record.inboxFile,
+    promotionTarget: record.promotionTarget,
+    promotionFile: record.promotionFile,
+    promotionNote: record.promotionNote,
+    confirmedBy: record.confirmedBy,
+    confirmedAt: record.confirmedAt,
+    promotionConfirmedBy: record.promotionConfirmedBy,
+    promotionConfirmedAt: record.promotionConfirmedAt,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+function canSeeTriageRecord({ record, user, state, settings }) {
+  if (isAdminUser(user)) return true;
+  if (record.userId !== user.id) return false;
+  try {
+    assertUserCanAccessScope({ user, state, settings, scopeId: record.scopeId });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function publicProviderEvent(event) {

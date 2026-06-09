@@ -34,6 +34,16 @@ test("SQLite store persists bridge state objects and reloads them", () => {
     qaRecords: {
       msg_1: { id: "msg_1", scopeId: "xinsha", qaFile: "00-qa/a.md" },
     },
+    triageRecords: {
+      triage_1: {
+        id: "triage_1",
+        userId: "sub2_1",
+        scopeId: "xinsha",
+        status: "pending_write",
+        content: "碎片信息",
+        createdAt: "2026-06-09T01:00:00.000Z",
+      },
+    },
     userPermissions: {
       sub2_1: { scopeIds: ["xinsha"], updatedAt: "2026-06-09T01:00:00.000Z" },
     },
@@ -50,6 +60,7 @@ test("SQLite store persists bridge state objects and reloads them", () => {
   assert.deepEqual(loaded.sessions.sess_1.userId, "sub2_1");
   assert.deepEqual(loaded.messages.msg_1.question, "问题");
   assert.deepEqual(loaded.qaRecords.msg_1.qaFile, "00-qa/a.md");
+  assert.deepEqual(loaded.triageRecords.triage_1.status, "pending_write");
   assert.deepEqual(loaded.userPermissions.sub2_1.scopeIds, ["xinsha"]);
 });
 
@@ -68,6 +79,7 @@ test("SQLite-backed state works with per-user history filtering", () => {
       msg_3: { id: "msg_3", userId: "sub2_1", scopeId: "personal", question: "无权限", createdAt: "2026-06-09T03:00:00.000Z" },
     },
     qaRecords: {},
+    triageRecords: {},
     userPermissions: {
       sub2_1: { scopeIds: ["xinsha"] },
     },
@@ -82,7 +94,7 @@ test("SQLite-backed state works with per-user history filtering", () => {
 
 test("plugin data keeps settings in JSON while state comes from SQLite", () => {
   const pluginData = { settings: { server: { port: 43111 } }, state: { users: { old: { id: "old" } } } };
-  const sqliteState = { users: { fresh: { id: "fresh" } }, sessions: {}, messages: {}, qaRecords: {}, userPermissions: {} };
+  const sqliteState = { users: { fresh: { id: "fresh" } }, sessions: {}, messages: {}, qaRecords: {}, triageRecords: {}, userPermissions: {} };
 
   const merged = createPluginDataWithSqlite({ pluginData, sqliteState });
 

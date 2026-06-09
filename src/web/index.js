@@ -51,6 +51,10 @@ export function indexHtml() {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">QA 沉淀</span>
           </button>
+          <button class="nav-item" data-view="triage" title="Knowledge Triage" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h14v4H5V4Zm0 7h14v9H5v-9Zm4-7v4m6-4v4m-6 10h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="nav-text">Triage</span>
+          </button>
           <button class="nav-item admin-only" data-view="accounts" title="账号管理" type="button" hidden>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 8v-1.2a2.8 2.8 0 0 0-2.8-2.8H16M15.5 3.3a3.5 3.5 0 0 1 0 6.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">账号管理</span>
@@ -223,6 +227,67 @@ export function indexHtml() {
                 <div class="qa-empty">暂无 QA 记录。</div>
               </div>
             </section>
+          </div>
+        </section>
+
+        <section class="route-panel" id="triagePanel" hidden aria-label="Knowledge Triage 页面">
+          <div class="route-inner">
+            <button class="route-back" id="triageBackBtn" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18 9 12l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              返回聊天
+            </button>
+            <div class="route-hero">
+              <span class="route-kicker">Knowledge Triage</span>
+              <h1>知识收件箱</h1>
+              <p>碎片内容先进入范围收件箱；普通用户提交后等待管理员确认，管理员提交会直接写入。</p>
+            </div>
+            <div class="route-grid triage-grid">
+              <section class="route-card">
+                <h2>Triage Agent</h2>
+                <form id="triageForm" class="triage-form">
+                  <div class="bridge-field">
+                    <label for="triageContent">内容</label>
+                    <textarea id="triageContent" rows="5" placeholder="需要记录到知识库收件箱的内容"></textarea>
+                  </div>
+                  <div class="triage-two">
+                    <div class="bridge-field">
+                      <label for="triageTag">标签</label>
+                      <input id="triageTag" placeholder="#未分类">
+                    </div>
+                    <div class="bridge-field">
+                      <label for="triageMaturity">成熟度</label>
+                      <select id="triageMaturity">
+                        <option value="raw">raw</option>
+                        <option value="observed">observed</option>
+                        <option value="verified">verified</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="bridge-field">
+                    <label for="triageUsage">可能用途</label>
+                    <input id="triageUsage" placeholder="后续在哪类问题里复用">
+                  </div>
+                  <div class="bridge-field">
+                    <label for="triageSource">来源</label>
+                    <input id="triageSource" placeholder="用户补充 / 文件名 / 链接">
+                  </div>
+                  <button class="bridge-full-btn" id="triageSubmit" type="submit">提交收件箱</button>
+                  <div class="triage-status" id="triageStatus">等待输入</div>
+                </form>
+              </section>
+              <section class="route-card">
+                <div class="accounts-toolbar">
+                  <div>
+                    <h2>确认队列</h2>
+                    <p>管理员确认后写入 inbox；正式文档晋升也在这里确认。</p>
+                  </div>
+                  <button class="bridge-full-btn secondary compact-action" id="triageReloadBtn" type="button">刷新</button>
+                </div>
+                <div class="triage-list" id="triageList">
+                  <div class="qa-empty">暂无 triage 记录。</div>
+                </div>
+              </section>
+            </div>
           </div>
         </section>
 

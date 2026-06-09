@@ -15,7 +15,9 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 - Sub2 admin users can manage each user's allowed knowledge scopes from the web UI.
 - Five-star answer rating.
 - User-confirmed QA capture whenever retrieval finds no direct knowledge-base source.
+- Dedicated Knowledge Triage route for inbox-style knowledge capture, with Sub2 admin confirmation for ordinary-user writes and promotions.
 - QA Markdown rotation at 4 MB per file.
+- Triage inbox Markdown rotation at 4 MB per file.
 - Risk review block when a captured QA answer later drops below the rating threshold.
 - Per-user trust score with outlier penalty.
 - Obsidian settings tab for port, token, target agent plugin id, QA rotation settings, and scopes.
@@ -30,7 +32,7 @@ It replaces the retired Docker-based `obsi-codex-gateway`. The bridge runs insid
 ├── src/web         # Built-in web UI assets
 ├── test            # Node tests
 ├── dist            # Built plugin files
-└── scripts         # Build/install helpers
+└── scripts         # Build/install/backup helpers
 ```
 
 Installed plugin files:
@@ -91,6 +93,10 @@ PUT  /api/admin/users/:id/permissions
 POST /api/ask/stream
 POST /api/rate
 POST /api/qa/confirm
+GET  /api/triage/records
+POST /api/triage/propose
+POST /api/triage/:id/confirm
+POST /api/triage/:id/promote
 ```
 
 If a server token is configured in Obsidian settings, API calls must include:
@@ -110,6 +116,8 @@ The API token protects the local service; the user session identifies which Sub2
 Admin endpoints require a Sub2 user whose role is `admin`, `administrator`, or `owner`. Admin users always have access to every configured scope. Ordinary users keep full access until an admin saves an explicit scope list for them; after that, asking and QA write-back are restricted to the saved scopes.
 
 `GET /api/history` requires a logged-in bridge session and returns only messages owned by the current Sub2 user, further filtered by the user's current scope permissions. The public `/api/state` response does not expose the recent message list.
+
+Knowledge Triage writes follow the Codex `knowledge-triage` inbox policy. Ordinary users can submit scoped triage records, but those records stay `pending_write` until a Sub2 admin confirms them. If the current user is a Sub2 admin, `POST /api/triage/propose` writes directly to the selected scope inbox. Promotions from inbox material into a formal Markdown target require admin confirmation; admin users can promote directly.
 
 ## Data Storage
 
@@ -132,7 +140,28 @@ High-growth runtime state is persisted in SQLite:
 .obsidian/plugins/obsidian-codex-bridge/bridge.sqlite
 ```
 
-The SQLite database has separate tables for `users`, `sessions`, `messages`, `qa_records`, and `user_permissions`, with indexes for user history and scope filtering. On first SQLite startup, old `data.json.state` content is migrated into `bridge.sqlite`; after migration, `data.json` keeps only `settings`. `POST /api/rate` appends a rating inside the message row, recalculates the weighted average, updates the rating user's trust stats, then persists the updated state to SQLite.
+The SQLite database has separate tables for `users`, `sessions`, `messages`, `qa_records`, `triage_records`, and `user_permissions`, with indexes for user history, scope filtering, and triage queues. On first SQLite startup, old `data.json.state` content is migrated into `bridge.sqlite`; after migration, `data.json` keeps only `settings`. `POST /api/rate` appends a rating inside the message row, recalculates the weighted average, updates the rating user's trust stats, then persists the updated state to SQLite.
+
+## Cloudflare Disaster Backup
+
+The project includes an R2 backup script for the live vault runtime state:
+
+```bash
+cd /Users/hinaw/obsidian-codex-bridge
+CLOUDFLARE_ACCOUNT_ID="<account-id>" \
+CLOUDFLARE_API_TOKEN="<api-token-with-r2-edit>" \
+CF_BACKUP_BUCKET="obsidian-codex-bridge-backup" \
+npm run backup:cf
+```
+
+The script packages:
+
+- `.obsidian/plugins/obsidian-codex-bridge/bridge.sqlite`
+- `.obsidian/plugins/obsidian-codex-bridge/data.json`
+- `.obsidian/community-plugins.json`
+- `dev/obsidian-codex-bridge.md`
+
+It ensures the R2 bucket exists, then uploads an archive under `obsidian-codex-bridge/<timestamp>/`. `npm run backup:cf -- --dry-run` validates local backup packaging without touching Cloudflare.
 
 ## Safety
 
@@ -142,4 +171,5 @@ The SQLite database has separate tables for `users`, `sessions`, `messages`, `qa
 - Codex execution is owned by `codex-ai-agent`; the bridge only delegates to its public `bridgeAsk()` hook.
 - Bridge requests ask `codex-ai-agent` for read-only, no-network answers.
 - QA write-back is done by the plugin itself only after retrieval returns a knowledge-gap suggestion and the user confirms it, inside the selected scope only. Rating and complexity thresholds do not control whether the prompt appears.
+- Triage write-back is done by the plugin itself, inside the selected scope only. Ordinary-user writes and all non-admin promotions wait for Sub2 admin confirmation.
 - Login, registration, verification codes, 2FA challenges, and admin roles are delegated to Sub2/Creeperxco. The bridge stores only local session metadata, Sub2 user snapshots, ratings, trust, QA records, and optional per-user scope permissions.

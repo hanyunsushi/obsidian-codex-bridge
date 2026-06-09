@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.js",
+    "backup:cf": "node scripts/cloudflare-backup.mjs",
     "test": "node --test test/*.test.js",
     "verify": "npm test && npm run build"
   },

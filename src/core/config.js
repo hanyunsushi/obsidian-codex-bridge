@@ -25,6 +25,16 @@ export const DEFAULT_SETTINGS = {
     folderName: "00-qa",
     filePrefix: "知识库问答沉淀",
   },
+  triage: {
+    maxInboxFileBytes: 4 * 1024 * 1024,
+    folderName: "00-inbox",
+    filePrefix: "知识库琐碎信息收件箱",
+    scopeFilePrefixes: {
+      xinsha: "新沙营销琐碎信息收件箱",
+    },
+    defaultTag: "#未分类",
+    defaultMaturity: "raw",
+  },
   trust: {
     initial: 1,
     min: 0.2,
@@ -54,6 +64,7 @@ export function createDefaultState() {
     sessions: {},
     messages: {},
     qaRecords: {},
+    triageRecords: {},
     userPermissions: {},
   };
 }
@@ -68,6 +79,14 @@ export function mergeSettings(overrides = {}) {
     sub2: { ...DEFAULT_SETTINGS.sub2, ...(activeOverrides.sub2 || {}) },
     retrieval: { ...DEFAULT_SETTINGS.retrieval, ...(activeOverrides.retrieval || {}) },
     qa: { ...DEFAULT_SETTINGS.qa, ...(activeOverrides.qa || {}) },
+    triage: {
+      ...DEFAULT_SETTINGS.triage,
+      ...(activeOverrides.triage || {}),
+      scopeFilePrefixes: {
+        ...DEFAULT_SETTINGS.triage.scopeFilePrefixes,
+        ...(activeOverrides.triage?.scopeFilePrefixes || {}),
+      },
+    },
     trust: { ...DEFAULT_SETTINGS.trust, ...(activeOverrides.trust || {}) },
     scopes: Array.isArray(activeOverrides.scopes) ? activeOverrides.scopes : DEFAULT_SETTINGS.scopes,
   };
@@ -83,6 +102,7 @@ export function mergePluginData(data = {}) {
       sessions: { ...(data.state?.sessions || {}) },
       messages: { ...(data.state?.messages || {}) },
       qaRecords: { ...(data.state?.qaRecords || {}) },
+      triageRecords: { ...(data.state?.triageRecords || {}) },
       userPermissions: { ...(data.state?.userPermissions || {}) },
     },
   };

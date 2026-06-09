@@ -10,6 +10,7 @@ const state = {
   user: null,
   sessionToken: localStorage.getItem(storage.session) || "",
   messages: [],
+  triageRecords: [],
   adminUsers: [],
   adminScopes: [],
   authMode: "login",
@@ -22,6 +23,7 @@ const els = {
   chatView: document.getElementById("chatView"),
   scopePanel: document.getElementById("scopePanel"),
   qaPanel: document.getElementById("qaPanel"),
+  triagePanel: document.getElementById("triagePanel"),
   accountsPanel: document.getElementById("accountsPanel"),
   sidebar: document.getElementById("sidebar"),
   scrim: document.getElementById("scrim"),
@@ -55,6 +57,7 @@ const els = {
   shareBtn: document.getElementById("shareBtn"),
   scopeBackBtn: document.getElementById("scopeBackBtn"),
   qaBackBtn: document.getElementById("qaBackBtn"),
+  triageBackBtn: document.getElementById("triageBackBtn"),
   accountsBackBtn: document.getElementById("accountsBackBtn"),
   scope: document.getElementById("scope"),
   scopeHint: document.getElementById("scopeHint"),
@@ -62,6 +65,16 @@ const els = {
   reload: document.getElementById("reload"),
   qaPanelCount: document.getElementById("qaPanelCount"),
   qaList: document.getElementById("qaList"),
+  triageForm: document.getElementById("triageForm"),
+  triageContent: document.getElementById("triageContent"),
+  triageTag: document.getElementById("triageTag"),
+  triageMaturity: document.getElementById("triageMaturity"),
+  triageUsage: document.getElementById("triageUsage"),
+  triageSource: document.getElementById("triageSource"),
+  triageSubmit: document.getElementById("triageSubmit"),
+  triageStatus: document.getElementById("triageStatus"),
+  triageList: document.getElementById("triageList"),
+  triageReloadBtn: document.getElementById("triageReloadBtn"),
   accountsList: document.getElementById("accountsList"),
   accountsReloadBtn: document.getElementById("accountsReloadBtn"),
   authForm: document.getElementById("authForm"),
@@ -153,19 +166,22 @@ function isCurrentUserAdmin() {
 }
 
 function setRoute(view) {
-  let next = view === "scope" || view === "qa" || view === "accounts" ? view : "chat";
+  let next = view === "scope" || view === "qa" || view === "triage" || view === "accounts" ? view : "chat";
   if (next === "accounts" && !isCurrentUserAdmin()) next = "chat";
   state.route = next;
   setActiveNav(next);
   els.chatView.hidden = next !== "chat";
   els.scopePanel.hidden = next !== "scope";
   els.qaPanel.hidden = next !== "qa";
+  els.triagePanel.hidden = next !== "triage";
   els.accountsPanel.hidden = next !== "accounts";
   closeMenus();
   if (next === "scope") {
     els.topTitle.textContent = "知识范围";
   } else if (next === "qa") {
     els.topTitle.textContent = "QA 沉淀";
+  } else if (next === "triage") {
+    els.topTitle.textContent = "Knowledge Triage";
   } else if (next === "accounts") {
     els.topTitle.textContent = "账号管理";
   } else {
@@ -282,6 +298,72 @@ function renderQaList(records) {
   }
 }
 
+async function loadTriageRecords() {
+  if (!state.user) {
+    state.triageRecords = [];
+    renderTriageList();
+    return;
+  }
+  const result = await api("/api/triage/records");
+  state.triageRecords = result.records || [];
+  renderTriageList();
+}
+
+function renderTriageList() {
+  if (!state.user) {
+    els.triageList.innerHTML = '<div class="qa-empty">请先登录 Creeperxco 账号。</div>';
+    return;
+  }
+  if (!state.triageRecords.length) {
+    els.triageList.innerHTML = '<div class="qa-empty">暂无 triage 记录。</div>';
+    return;
+  }
+  els.triageList.innerHTML = "";
+  for (const record of state.triageRecords) {
+    const item = document.createElement("article");
+    item.className = "triage-item";
+    item.dataset.recordId = record.id;
+    item.innerHTML = '<div class="triage-head"><div><strong></strong><span></span></div><b></b></div><p></p><div class="triage-meta"></div><div class="triage-promote"><input class="triage-target" placeholder="正式文档路径，如 制度/某文档.md"><button class="bridge-full-btn secondary compact-action promote-triage" type="button">申请晋升</button></div><div class="triage-actions"></div>';
+    item.querySelector("strong").textContent = record.tag || "#未分类";
+    item.querySelector(".triage-head span").textContent = [record.userName || record.userId || "用户", record.scopeId || "scope"].join(" · ");
+    item.querySelector(".triage-head b").textContent = triageStatusLabel(record.status);
+    item.querySelector("p").textContent = record.content || "";
+    item.querySelector(".triage-meta").textContent = [
+      record.maturity || "raw",
+      record.inboxFile ? "已写入 inbox" : "",
+      record.promotionTarget ? "晋升：" + record.promotionTarget : "",
+      record.promotionFile ? "已晋升" : "",
+    ].filter(Boolean).join(" · ");
+
+    const actions = item.querySelector(".triage-actions");
+    if (isCurrentUserAdmin() && (record.status === "pending_write" || record.status === "pending_promotion")) {
+      const confirm = document.createElement("button");
+      confirm.className = "bridge-full-btn compact-action";
+      confirm.type = "button";
+      confirm.textContent = record.status === "pending_write" ? "确认写入" : "确认晋升";
+      confirm.addEventListener("click", () => confirmTriage(record.id, confirm));
+      actions.appendChild(confirm);
+    }
+
+    const promote = item.querySelector(".promote-triage");
+    const target = item.querySelector(".triage-target");
+    const canPromote = record.status === "written";
+    promote.disabled = !canPromote;
+    target.disabled = !canPromote;
+    promote.textContent = isCurrentUserAdmin() ? "直接晋升" : "申请晋升";
+    promote.addEventListener("click", () => promoteTriage(record.id, target.value, promote));
+    els.triageList.appendChild(item);
+  }
+}
+
+function triageStatusLabel(status) {
+  if (status === "pending_write") return "待确认写入";
+  if (status === "written") return "已写入";
+  if (status === "pending_promotion") return "待确认晋升";
+  if (status === "promoted") return "已晋升";
+  return "未知";
+}
+
 function updateScopeHint() {
   const scope = state.settings?.scopes.find((item) => item.id === els.scope.value);
   if (!scope) {
@@ -390,6 +472,21 @@ function updateSendState() {
     els.composerNote.textContent = "当前账号暂无可访问知识范围，请联系管理员分配权限。";
   } else {
     els.composerNote.textContent = "回答会显示来源；检索不到直接答案时可手动沉淀为 QA。";
+  }
+  updateTriageState();
+}
+
+function updateTriageState() {
+  const hasText = els.triageContent.value.trim().length > 0;
+  els.triageSubmit.disabled = !state.user || !hasText || !els.scope.value;
+  if (!state.user) {
+    els.triageStatus.textContent = "请先登录。";
+  } else if (!els.scope.value) {
+    els.triageStatus.textContent = "当前账号暂无可访问范围。";
+  } else if (isCurrentUserAdmin()) {
+    els.triageStatus.textContent = "管理员提交后直接写入当前范围 inbox。";
+  } else {
+    els.triageStatus.textContent = "提交后等待管理员确认写入。";
   }
 }
 
@@ -872,6 +969,73 @@ function showToast(message, kind = "status") {
   }, 1800);
 }
 
+async function submitTriage() {
+  if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
+  const content = els.triageContent.value.trim();
+  if (!content) return;
+  els.triageSubmit.disabled = true;
+  els.triageStatus.textContent = "提交中...";
+  const result = await api("/api/triage/propose", {
+    method: "POST",
+    body: JSON.stringify({
+      scopeId: els.scope.value,
+      content,
+      tag: els.triageTag.value.trim(),
+      maturity: els.triageMaturity.value,
+      usage: els.triageUsage.value.trim(),
+      source: els.triageSource.value.trim(),
+    }),
+  });
+  els.triageContent.value = "";
+  els.triageUsage.value = "";
+  els.triageSource.value = "";
+  els.triageTag.value = "";
+  els.triageMaturity.value = "raw";
+  els.triageStatus.textContent = result.message || "已提交。";
+  showToast(result.message || "Triage 已提交", "success");
+  await loadTriageRecords();
+  updateTriageState();
+}
+
+async function confirmTriage(id, button) {
+  button.disabled = true;
+  button.textContent = "确认中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id) + "/confirm", {
+      method: "POST",
+      body: "{}",
+    });
+    showToast(result.message || "已确认", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+  }
+}
+
+async function promoteTriage(id, targetPath, button) {
+  const target = String(targetPath || "").trim();
+  if (!target) {
+    showInlineError("请填写正式文档路径。");
+    return;
+  }
+  button.disabled = true;
+  const old = button.textContent;
+  button.textContent = "提交中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id) + "/promote", {
+      method: "POST",
+      body: JSON.stringify({ targetPath: target }),
+    });
+    showToast(result.message || "已提交晋升", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+    button.textContent = old;
+  }
+}
+
 function scrollMessagesToBottom() {
   els.messages.scrollTo({ top: els.messages.scrollHeight, behavior: "smooth" });
 }
@@ -944,6 +1108,7 @@ els.promptInput.addEventListener("input", () => {
   resizeComposer();
   updateSendState();
 });
+els.triageContent.addEventListener("input", updateTriageState);
 
 els.composerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -958,6 +1123,17 @@ els.composerForm.addEventListener("submit", async (event) => {
     showInlineError(error.message);
   } finally {
     updateSendState();
+  }
+});
+
+els.triageForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await submitTriage();
+  } catch (error) {
+    els.triageStatus.textContent = error.message;
+  } finally {
+    updateTriageState();
   }
 });
 
@@ -1028,7 +1204,15 @@ els.stateBtn.addEventListener("click", async () => {
 els.policyBtn.addEventListener("click", togglePolicyMenu);
 els.scopeBackBtn.addEventListener("click", () => setRoute("chat"));
 els.qaBackBtn.addEventListener("click", () => setRoute("chat"));
+els.triageBackBtn.addEventListener("click", () => setRoute("chat"));
 els.accountsBackBtn.addEventListener("click", () => setRoute("chat"));
+els.triageReloadBtn.addEventListener("click", async () => {
+  try {
+    await loadTriageRecords();
+  } catch (error) {
+    els.triageList.innerHTML = '<div class="qa-empty">' + error.message + '</div>';
+  }
+});
 els.accountsReloadBtn.addEventListener("click", async () => {
   try {
     await loadAccounts();
@@ -1061,6 +1245,9 @@ document.querySelectorAll(".nav-item").forEach((item) => {
       els.scope.focus();
     } else if (view === "qa") {
       await loadPublicState();
+    } else if (view === "triage") {
+      await loadTriageRecords();
+      updateTriageState();
     } else if (view === "accounts") {
       await loadAccounts();
     }
@@ -1086,10 +1273,12 @@ document.addEventListener("keydown", (event) => {
     await loadSettings();
     await loadCurrentUser();
     await loadPublicState();
+    await loadTriageRecords();
     bindPromptCards();
     resizeComposer();
     updateCollapseLabel();
     updateSendState();
+    updateTriageState();
   } catch (error) {
     showInlineError(error.message);
   }

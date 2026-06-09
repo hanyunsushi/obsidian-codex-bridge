@@ -36,6 +36,7 @@ test("sidebar keeps one account entry and supports collapsed icon rail", () => {
   assert.match(html, /data-view="chat"[^>]*title="聊天"/);
   assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
   assert.match(html, /data-view="qa"[^>]*title="QA 沉淀"/);
+  assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
   assert.match(html, /data-view="accounts"[^>]*title="账号管理"/);
   assert.doesNotMatch(html, /<span class="nav-text">用户<\/span>/);
   assert.match(styles, /app-shell\.sidebar-collapsed \.sidebar-footer/);
@@ -76,6 +77,30 @@ test("account management route lets Sub2 admins manage user scope permissions", 
   assert.match(js, /view === "accounts"/);
   assert.match(js, /\/api\/admin\/users/);
   assert.match(js, /function renderAccountsList/);
+});
+
+test("knowledge triage route has a dedicated agent UI and admin confirmation flow", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
+  assert.match(html, /id="triagePanel"/);
+  assert.match(html, /id="triageForm"/);
+  assert.match(html, /id="triageContent"/);
+  assert.match(html, /id="triageMaturity"/);
+  assert.match(html, /id="triageList"/);
+  assert.match(html, /id="triageReloadBtn"/);
+  assert.match(js, /triagePanel: document\.getElementById\("triagePanel"\)/);
+  assert.match(js, /view === "triage"/);
+  assert.match(js, /\/api\/triage\/records/);
+  assert.match(js, /\/api\/triage\/propose/);
+  assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/confirm/);
+  assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/promote/);
+  assert.match(js, /管理员提交后直接写入当前范围 inbox/);
+  assert.match(js, /提交后等待管理员确认写入/);
+  assert.match(styles, /\.triage-list/);
+  assert.match(styles, /\.triage-promote/);
 });
 
 test("composer policy control opens a menu instead of writing a chat message", () => {

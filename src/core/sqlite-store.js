@@ -3,7 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createDefaultState, mergeSettings } from "./config.js";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export class BridgeSqliteStore {
   constructor(dbPath) {
@@ -52,6 +52,14 @@ export class BridgeSqliteStore {
         risk TEXT,
         data TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS triage_records (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        scope_id TEXT,
+        status TEXT,
+        created_at TEXT,
+        data TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS user_permissions (
         user_id TEXT PRIMARY KEY,
         data TEXT NOT NULL
@@ -60,6 +68,8 @@ export class BridgeSqliteStore {
       CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_scope ON messages(scope_id);
       CREATE INDEX IF NOT EXISTS idx_qa_scope ON qa_records(scope_id);
+      CREATE INDEX IF NOT EXISTS idx_triage_scope_status ON triage_records(scope_id, status);
+      CREATE INDEX IF NOT EXISTS idx_triage_user_created ON triage_records(user_id, created_at DESC);
     `);
     this.db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)").run(String(SCHEMA_VERSION));
   }
@@ -70,6 +80,7 @@ export class BridgeSqliteStore {
       sessions: this.loadObjectTable("sessions", "token"),
       messages: this.loadObjectTable("messages", "id"),
       qaRecords: this.loadObjectTable("qa_records", "message_id"),
+      triageRecords: this.loadObjectTable("triage_records", "id"),
       userPermissions: this.loadObjectTable("user_permissions", "user_id"),
     };
   }
@@ -77,11 +88,12 @@ export class BridgeSqliteStore {
   replaceState(state) {
     const next = { ...createDefaultState(), ...(state || {}) };
     this.transaction(() => {
-      this.db.exec("DELETE FROM users; DELETE FROM sessions; DELETE FROM messages; DELETE FROM qa_records; DELETE FROM user_permissions;");
+      this.db.exec("DELETE FROM users; DELETE FROM sessions; DELETE FROM messages; DELETE FROM qa_records; DELETE FROM triage_records; DELETE FROM user_permissions;");
       for (const user of Object.values(next.users || {})) this.saveUser(user);
       for (const [token, session] of Object.entries(next.sessions || {})) this.saveSession(token, session);
       for (const message of Object.values(next.messages || {})) this.saveMessage(message);
       for (const [messageId, record] of Object.entries(next.qaRecords || {})) this.saveQaRecord(messageId, record);
+      for (const record of Object.values(next.triageRecords || {})) this.saveTriageRecord(record);
       for (const [userId, permission] of Object.entries(next.userPermissions || {})) this.saveUserPermission(userId, permission);
     });
   }
@@ -113,6 +125,12 @@ export class BridgeSqliteStore {
     if (!id) return;
     this.db.prepare("INSERT OR REPLACE INTO qa_records(message_id, scope_id, qa_file, risk, data) VALUES(?, ?, ?, ?, ?)")
       .run(id, record?.scopeId || "", record?.qaFile || "", record?.risk || "", JSON.stringify(record || {}));
+  }
+
+  saveTriageRecord(record) {
+    if (!record?.id) return;
+    this.db.prepare("INSERT OR REPLACE INTO triage_records(id, user_id, scope_id, status, created_at, data) VALUES(?, ?, ?, ?, ?, ?)")
+      .run(record.id, record.userId || "", record.scopeId || "", record.status || "", record.createdAt || "", JSON.stringify(record));
   }
 
   saveUserPermission(userId, permission) {

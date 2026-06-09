@@ -1177,19 +1177,32 @@ export function stylesCss() {
     }
 
     .bridge-field input,
-    .bridge-field select {
+    .bridge-field select,
+    .bridge-field textarea {
       width: 100%;
-      min-height: 38px;
       border: 1px solid var(--border);
       border-radius: 12px;
       background: var(--ivory);
       color: var(--near-black);
-      padding: 0 10px;
       outline: 0;
     }
 
+    .bridge-field input,
+    .bridge-field select {
+      min-height: 38px;
+      padding: 0 10px;
+    }
+
+    .bridge-field textarea {
+      min-height: 118px;
+      resize: vertical;
+      padding: 10px 12px;
+      line-height: 1.55;
+    }
+
     .bridge-field input:focus,
-    .bridge-field select:focus {
+    .bridge-field select:focus,
+    .bridge-field textarea:focus {
       border-color: var(--terracotta);
       box-shadow: 0 0 0 3px rgba(201,100,66,.12);
     }
@@ -1375,6 +1388,10 @@ export function stylesCss() {
       align-items: start;
     }
 
+    .route-grid.triage-grid {
+      grid-template-columns: minmax(320px, .86fr) minmax(0, 1.14fr);
+    }
+
     .route-card {
       border-radius: 20px;
       background: rgba(251,250,246,.74);
@@ -1448,6 +1465,109 @@ export function stylesCss() {
       margin-top: 8px;
       color: var(--stone);
       font-size: 12px;
+    }
+
+    .triage-form {
+      display: grid;
+      gap: 10px;
+    }
+
+    .triage-two {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 150px;
+      gap: 10px;
+    }
+
+    .triage-status {
+      min-height: 18px;
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .triage-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .triage-item {
+      border-radius: 16px;
+      background: rgba(255,255,255,.54);
+      border: 1px solid var(--border-soft);
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .triage-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .triage-head div {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+
+    .triage-head strong {
+      color: var(--near-black);
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .triage-head span,
+    .triage-meta {
+      color: var(--stone);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .triage-head b {
+      flex: 0 0 auto;
+      border-radius: 999px;
+      padding: 5px 9px;
+      background: rgba(201,100,66,.1);
+      color: var(--terracotta);
+      font-size: 12px;
+    }
+
+    .triage-item p {
+      margin: 0;
+      color: var(--charcoal);
+      line-height: 1.55;
+      font-size: 14px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .triage-promote {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .triage-target {
+      width: 100%;
+      min-height: 36px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--ivory);
+      color: var(--near-black);
+      padding: 0 10px;
+      outline: 0;
+    }
+
+    .triage-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
     }
 
     .model-empty {
@@ -1774,6 +1894,11 @@ export function stylesCss() {
       .model-trigger {
         max-width: calc(100vw - 138px);
       }
+
+      .route-grid,
+      .route-grid.triage-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     @media (max-height: 720px) {
@@ -1859,6 +1984,20 @@ export function stylesCss() {
 
       .mini-pill {
         padding: 0 8px;
+      }
+
+      .triage-two,
+      .triage-promote {
+        grid-template-columns: 1fr;
+      }
+
+      .triage-actions {
+        justify-content: stretch;
+      }
+
+      .triage-actions .bridge-full-btn,
+      .triage-promote .bridge-full-btn {
+        width: 100%;
       }
     }
 
