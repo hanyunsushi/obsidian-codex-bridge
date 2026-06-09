@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const TRIAGE_AGENT_NAME = "Codex Triage";
+const TRIAGE_AGENT_NAME = "Knowledge Triage";
 const KNOWLEDGE_TRIAGE_SKILL = "knowledge-triage";
 const DEFAULT_SKILL_PATH = path.join(os.homedir(), ".codex", "skills", KNOWLEDGE_TRIAGE_SKILL, "SKILL.md");
 const FALLBACK_SKILL_TEXT = `# Knowledge Triage

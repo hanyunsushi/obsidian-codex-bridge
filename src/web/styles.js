@@ -1471,27 +1471,36 @@ export function stylesCss() {
       min-height: 520px;
       display: grid;
       grid-template-rows: auto minmax(220px, 1fr) auto;
-      gap: 14px;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .triage-chat-shell {
+      padding: 0;
+      background: rgba(247,243,234,.72);
+      border-color: rgba(230,222,208,.82);
     }
 
     .triage-agent-head {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding-bottom: 12px;
+      padding: 16px 18px 12px;
       border-bottom: 1px solid var(--border-soft);
+      background: rgba(251,250,246,.72);
     }
 
     .triage-agent-avatar {
       width: 42px;
       height: 42px;
-      border-radius: 14px;
+      border-radius: 15px;
       background: var(--near-black);
       color: var(--ivory);
       display: grid;
       place-items: center;
-      font-family: var(--font-serif);
-      font-size: 22px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0;
     }
 
     .triage-agent-head h2 {
@@ -1507,18 +1516,19 @@ export function stylesCss() {
     .triage-agent-thread {
       min-height: 0;
       overflow-y: auto;
-      display: grid;
-      align-content: start;
-      gap: 10px;
-      padding-right: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px 18px 8px;
     }
 
     .triage-agent-message {
-      max-width: 92%;
-      border-radius: 16px;
+      max-width: min(680px, 92%);
+      border-radius: 20px;
       border: 1px solid var(--border-soft);
-      padding: 12px;
-      background: rgba(255,255,255,.58);
+      padding: 14px 16px;
+      background: var(--ivory);
+      box-shadow: rgba(20,20,19,.025) 0 4px 18px;
       display: grid;
       gap: 5px;
     }
@@ -1526,12 +1536,15 @@ export function stylesCss() {
     .triage-agent-message.user {
       justify-self: end;
       background: var(--sand);
-      border-bottom-right-radius: 6px;
+      border-color: rgba(209,207,197,.82);
+      border-bottom-right-radius: 7px;
+      align-self: flex-end;
     }
 
     .triage-agent-message.agent {
       justify-self: start;
-      border-bottom-left-radius: 6px;
+      border-bottom-left-radius: 7px;
+      align-self: flex-start;
     }
 
     .triage-agent-message strong {
@@ -1555,21 +1568,62 @@ export function stylesCss() {
 
     .triage-agent-form {
       display: grid;
-      gap: 10px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border-soft);
+      gap: 0;
     }
 
-    .triage-agent-form textarea {
-      min-height: 92px;
-      resize: vertical;
+    .triage-agent-composer {
+      margin: 0 18px 18px;
+      border-radius: 22px;
+      background: rgba(251,250,246,.96);
+      border: 1px solid var(--border);
+      box-shadow: rgba(72,52,34,.09) 0 18px 52px, inset 0 0 0 1px rgba(255,255,255,.36);
+      overflow: hidden;
+    }
+
+    .triage-agent-composer textarea {
+      width: 100%;
+      min-height: 72px;
+      max-height: 180px;
+      resize: none;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--near-black);
+      padding: 16px 16px 4px;
+      line-height: 1.55;
+    }
+
+    .triage-agent-composer textarea::placeholder {
+      color: var(--stone);
     }
 
     .triage-agent-actions {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      min-height: 50px;
+      display: flex;
+      justify-content: space-between;
       gap: 10px;
       align-items: center;
+      padding: 8px 10px 10px 14px;
+    }
+
+    .triage-send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: var(--near-black);
+      color: var(--ivory);
+      transition: transform .12s ease, background .16s ease;
+    }
+
+    .triage-send-btn:disabled {
+      cursor: not-allowed;
+      opacity: .38;
+    }
+
+    .triage-send-btn:not(:disabled):active {
+      transform: translateY(1px) scale(.98);
     }
 
     .triage-two {

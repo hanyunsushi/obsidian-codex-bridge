@@ -563,7 +563,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       decision: parseTriageAgentDecision(result.answer),
       fallbackReply: result.answer,
       input,
-      source: `Codex Triage: ${user.displayName || user.loginName || user.id}`,
+      source: `Knowledge Triage: ${user.displayName || user.loginName || user.id}`,
     });
 
     let record = null;

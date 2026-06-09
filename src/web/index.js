@@ -230,29 +230,31 @@ export function indexHtml() {
           <div class="route-inner">
             <div class="route-hero">
               <span class="route-kicker">Knowledge Triage</span>
-              <h1>Codex Triage</h1>
-              <p>独立的 Codex 分诊会话会加载 knowledge-triage skill，并把写入建议交给 Bridge 按权限处理。</p>
+              <h1>Knowledge Triage</h1>
+              <p>独立分诊会话会加载 knowledge-triage skill，并把写入建议交给 Bridge 按权限处理。</p>
             </div>
             <div class="route-grid triage-grid">
-              <section class="route-card triage-agent-card">
+              <section class="route-card triage-agent-card triage-chat-shell">
                 <div class="triage-agent-head">
-                  <div class="triage-agent-avatar">CT</div>
+                  <div class="triage-agent-avatar">KT</div>
                   <div>
-                    <h2>Codex Triage</h2>
+                    <h2>Knowledge Triage</h2>
                     <p>knowledge-triage skill</p>
                   </div>
                 </div>
                 <div class="triage-agent-thread" id="triageAgentThread" aria-live="polite">
                   <article class="triage-agent-message agent">
-                    <strong>Codex Triage</strong>
+                    <strong>Knowledge Triage</strong>
                     <p>把需要沉淀的事实、经验、口径或流程发给我。我会按 knowledge-triage skill 判断是否足够写入、整理成 inbox 条目，并交给 Bridge 按权限写入或等待管理员确认。</p>
                   </article>
                 </div>
-                <form id="triageAgentForm" class="triage-agent-form">
-                  <textarea id="triageAgentInput" rows="3" placeholder="例如：把这段客户问答整理进新沙知识库，后续客服可复用..."></textarea>
+                <form id="triageAgentForm" class="triage-agent-form triage-agent-composer">
+                  <textarea id="triageAgentInput" rows="2" placeholder="把需要沉淀的事实、流程或客户问答发给 Knowledge Triage..."></textarea>
                   <div class="triage-agent-actions">
                     <span class="triage-status" id="triageStatus">等待输入</span>
-                    <button class="bridge-full-btn" id="triageAgentSend" type="submit">发送给 Codex Triage</button>
+                    <button class="triage-send-btn" id="triageAgentSend" type="submit" aria-label="发送给 Knowledge Triage">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
                   </div>
                 </form>
               </section>

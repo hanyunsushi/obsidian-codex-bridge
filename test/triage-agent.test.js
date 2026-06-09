@@ -7,7 +7,7 @@ import {
   parseTriageAgentDecision,
 } from "../src/core/triage-agent.js";
 
-test("triage agent prompt creates an independent Codex Triage task with knowledge-triage loaded", () => {
+test("triage agent prompt creates an independent Knowledge Triage task with knowledge-triage loaded", () => {
   const prompt = buildTriageAgentQuestion({
     input: "记录：客户问到新沙付款口径时先核对合同条款。",
     scope: { id: "xinsha", label: "福投新沙" },
@@ -15,7 +15,7 @@ test("triage agent prompt creates an independent Codex Triage task with knowledg
     isAdmin: false,
   });
 
-  assert.match(prompt, /Codex Triage/);
+  assert.match(prompt, /Knowledge Triage/);
   assert.match(prompt, /独立会话/);
   assert.match(prompt, /knowledge-triage skill/);
   assert.match(prompt, /inbox-first/);
@@ -42,7 +42,7 @@ test("triage agent parser accepts JSON decisions from model answers", () => {
     "usage": "客服问答",
     "tag": "#客服",
     "maturity": "observed",
-    "source": "Codex Triage"
+    "source": "Knowledge Triage"
   }`);
 
   assert.equal(decision.shouldWrite, true);
@@ -60,7 +60,7 @@ test("triage agent normalizer turns valid decisions into inbox input", () => {
       maturity: "verified",
     },
     input: "原始输入",
-    source: "Codex Triage",
+    source: "Knowledge Triage",
   });
 
   assert.deepEqual(normalized, {
@@ -70,18 +70,18 @@ test("triage agent normalizer turns valid decisions into inbox input", () => {
     usage: "客服问答",
     tag: "#客服",
     maturity: "verified",
-    source: "Codex Triage",
+    source: "Knowledge Triage",
   });
 });
 
-test("triage agent normalizer does not write when Codex Triage asks for clarification", () => {
+test("triage agent normalizer does not write when Knowledge Triage asks for clarification", () => {
   const normalized = normalizeTriageAgentDecision({
     decision: {
       reply: "这条信息缺少来源和适用场景，请补充。",
       shouldWrite: false,
     },
     input: "记一下这个",
-    source: "Codex Triage",
+    source: "Knowledge Triage",
   });
 
   assert.equal(normalized.shouldWrite, false);
