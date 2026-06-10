@@ -1036,7 +1036,7 @@ function renderHistory() {
     const row = document.createElement("article");
     row.className = "history-row";
     row.dataset.title = [thread.title, ...(thread.messages || []).map((message) => message.question)].join(" ");
-    row.innerHTML = '<button class="history-open" type="button"><span class="history-title"></span><span class="history-meta"><span></span><span></span></span></button><button class="history-delete" type="button" aria-label="删除历史对话" title="删除历史对话"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4h6m-8 4h10m-9 0 .7 12h6.6L16 8M10 11v6m4-6v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    row.innerHTML = '<button class="history-open" type="button"><span class="history-title"></span><span class="history-meta"><span></span><span></span></span></button><button class="history-delete" type="button" aria-label="删除历史对话" title="删除历史对话">删除</button>';
     row.querySelector(".history-title").textContent = thread.title || "未命名问答";
     const meta = row.querySelectorAll(".history-meta span");
     meta[0].textContent = (thread.scopeId || "问答") + (thread.messageCount > 1 ? " · " + thread.messageCount + " 条" : "");
@@ -1058,12 +1058,14 @@ async function deleteHistoryThread(thread, button) {
   if (button.dataset.confirming !== "true") {
     button.dataset.confirming = "true";
     button.classList.add("is-confirming");
+    button.textContent = "确认删除";
     button.setAttribute("aria-label", "再次点击确认删除历史对话");
     button.title = "再次点击确认删除";
     clearTimeout(button._confirmTimer);
     button._confirmTimer = setTimeout(() => {
       button.dataset.confirming = "false";
       button.classList.remove("is-confirming");
+      button.textContent = "删除";
       button.setAttribute("aria-label", "删除历史对话");
       button.title = "删除历史对话";
     }, 2400);
@@ -1086,6 +1088,7 @@ async function deleteHistoryThread(thread, button) {
     button.disabled = false;
     button.dataset.confirming = "false";
     button.classList.remove("is-confirming");
+    button.textContent = "删除";
     button.setAttribute("aria-label", "删除历史对话");
     button.title = "删除历史对话";
     showInlineError(error.message);

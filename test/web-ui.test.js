@@ -282,6 +282,7 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /function deleteHistoryThread/);
   assert.match(js, /class="history-open"/);
   assert.match(js, /class="history-delete"/);
+  assert.match(js, />删除<\/button>/);
   assert.match(js, /openHistoryThread\(thread\)/);
   assert.match(js, /deleteHistoryThread\(thread, event\.currentTarget\)/);
   assert.match(js, /api\("\/api\/history\/" \+ encodeURIComponent\(thread\.id\)/);
@@ -293,6 +294,8 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);
   assert.match(styles, /\.history-open/);
   assert.match(styles, /\.history-delete/);
+  assert.match(styles, /background:\s*rgba\(181,51,51,\.08\)/);
+  assert.match(styles, /color:\s*var\(--crimson\)/);
   assert.match(styles, /\.history-delete\.is-confirming/);
 });
 

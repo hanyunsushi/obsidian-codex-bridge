@@ -287,8 +287,8 @@ export function stylesCss() {
       background: transparent;
       color: var(--charcoal);
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 32px;
-      gap: 4px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
       align-items: center;
       padding: 3px 4px 3px 10px;
     }
@@ -323,30 +323,29 @@ export function stylesCss() {
     }
 
     .history-delete {
-      width: 30px;
-      height: 30px;
-      border-radius: 10px;
-      background: transparent;
-      color: var(--stone);
-      display: grid;
-      place-items: center;
-      opacity: 0;
-      transition: opacity .16s ease, background .16s ease, color .16s ease, transform .12s ease;
-    }
-
-    .history-row:hover .history-delete,
-    .history-delete:focus-visible,
-    .history-delete.is-confirming {
-      opacity: 1;
+      min-width: 42px;
+      height: 28px;
+      border-radius: 9px;
+      background: rgba(181,51,51,.08);
+      color: var(--crimson);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 9px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background .16s ease, color .16s ease, transform .12s ease, box-shadow .16s ease;
     }
 
     .history-delete:hover {
-      background: rgba(181,51,51,.08);
+      background: rgba(181,51,51,.14);
       color: var(--crimson);
     }
 
     .history-delete.is-confirming {
-      background: rgba(181,51,51,.12);
+      background: rgba(181,51,51,.16);
       color: var(--crimson);
       box-shadow: inset 0 0 0 1px rgba(181,51,51,.2);
     }
