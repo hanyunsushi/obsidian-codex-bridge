@@ -1,11 +1,16 @@
-export function indexHtml() {
+export function indexHtml(assetVersion = "dev") {
+  const version = encodeURIComponent(String(assetVersion || "dev"));
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Obsidian Codex">
   <title>Obsidian Codex Bridge</title>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="apple-touch-icon" href="/assets/bridge-logo.png">
+  <link rel="icon" href="/assets/bridge-logo.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css?v=${version}">
 </head>
 <body>
   <div class="scrim" id="scrim" aria-hidden="true"></div>
@@ -17,7 +22,7 @@ export function indexHtml() {
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
         <div class="brand">
-          <div class="brand-mark">OC</div>
+          <div class="brand-mark"><img class="brand-logo" src="/assets/bridge-logo.png" alt=""></div>
           <div class="brand-title">Obsidian Codex</div>
         </div>
         <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="折叠侧边栏" title="折叠侧边栏" type="button">
@@ -43,25 +48,13 @@ export function indexHtml() {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.8A2.8 2.8 0 0 1 6.8 3h10.4A2.8 2.8 0 0 1 20 5.8v7.4a2.8 2.8 0 0 1-2.8 2.8H9l-5 4v-14Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
             <span class="nav-text">聊天</span>
           </button>
-          <button class="nav-item" data-view="scope" title="知识范围" type="button">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-            <span class="nav-text">知识范围</span>
-          </button>
-          <button class="nav-item" data-view="qa" title="QA 沉淀" type="button">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="nav-text">QA 沉淀</span>
-          </button>
           <button class="nav-item" data-view="triage" title="Knowledge Triage" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h14v4H5V4Zm0 7h14v9H5v-9Zm4-7v4m6-4v4m-6 10h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="nav-text">Triage</span>
           </button>
-          <button class="nav-item admin-only" data-view="accounts" title="账号管理" type="button" hidden>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 8v-1.2a2.8 2.8 0 0 0-2.8-2.8H16M15.5 3.3a3.5 3.5 0 0 1 0 6.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="nav-text">账号管理</span>
-          </button>
-          <button class="nav-item admin-only" data-view="backup" title="灾备" type="button" hidden>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="nav-text">灾备</span>
+          <button class="nav-item admin-only" data-view="system" title="系统设置" type="button" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7-3.5c0-.5-.05-.98-.15-1.44l2-1.55-2-3.46-2.37.95a7.5 7.5 0 0 0-2.48-1.43L13.65 2h-4l-.35 3.07A7.5 7.5 0 0 0 6.82 6.5l-2.37-.95-2 3.46 2 1.55A7.2 7.2 0 0 0 4.3 12c0 .5.05.98.15 1.44l-2 1.55 2 3.46 2.37-.95a7.5 7.5 0 0 0 2.48 1.43l.35 3.07h4l.35-3.07a7.5 7.5 0 0 0 2.48-1.43l2.37.95 2-3.46-2-1.55c.1-.46.15-.94.15-1.44Z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="nav-text">系统设置</span>
           </button>
         </nav>
 
@@ -72,7 +65,7 @@ export function indexHtml() {
       </div>
 
       <div class="sidebar-footer" id="sidebarFooter" data-account-entry>
-        <button class="avatar avatar-btn" id="accountBtn" aria-label="账号菜单" title="账号菜单" type="button">你</button>
+        <button class="avatar avatar-btn account-avatar" id="accountBtn" aria-label="账号菜单" title="账号菜单" type="button">你</button>
         <div class="user-meta">
           <strong><span id="userName">未登录</span></strong>
           <span><span id="userTrust">使用 Creeperxco 账号</span></span>
@@ -88,24 +81,7 @@ export function indexHtml() {
         <button class="icon-btn mobile-menu-btn" id="openDrawerBtn" aria-label="打开侧边栏" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-
-        <div class="model-select">
-          <button class="model-trigger" id="modelTrigger" aria-haspopup="listbox" aria-expanded="false" type="button">
-            <span class="model-name" id="currentModel">加载知识范围</span>
-            <span class="model-caption">Obsidian 范围检索</span>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="model-menu" id="modelMenu" role="listbox"></div>
-        </div>
-
         <div class="top-title" id="topTitle">Obsidian Codex Bridge</div>
-
-        <div class="top-actions">
-          <button class="pill-btn share-btn" id="shareBtn" type="button">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 12h8M12 8l4 4-4 4M5 4h14v16H5z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>复制链接</span>
-          </button>
-        </div>
       </header>
 
       <div class="workspace-body">
@@ -114,7 +90,7 @@ export function indexHtml() {
             <div class="thread" id="thread">
               <div class="empty-state" id="emptyState">
                 <div class="welcome">
-                  <div class="welcome-mark">OC</div>
+                  <div class="welcome-mark"><img class="welcome-logo" src="/assets/bridge-logo.png" alt=""></div>
                   <h1>今天查询哪个知识库？</h1>
                   <p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p>
                   <div class="prompt-grid">
@@ -132,7 +108,7 @@ export function indexHtml() {
                     </button>
                     <button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button">
                       <strong>拆解复杂问题</strong>
-                      <span>适合高评分后确认沉淀成 QA。</span>
+                      <span>适合整理成可复用的处理口径。</span>
                     </button>
                   </div>
                 </div>
@@ -145,39 +121,51 @@ export function indexHtml() {
               <textarea id="promptInput" rows="1" placeholder="请先登录 Creeperxco 账号"></textarea>
               <div class="composer-bar">
                 <div class="composer-left">
-                  <button class="mini-pill" type="button" id="scopeFocusBtn">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                    <span class="optional">范围</span>
+                  <button class="scope-popup-btn" id="scopePopupBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scopePopup" title="知识库范围">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span id="scopePopupLabel">知识范围</span>
                   </button>
-                  <button class="mini-pill" type="button" id="stateBtn">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <span class="optional">QA</span>
+                  <button class="chat-mode-btn" id="chatModeBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="modePopup" title="聊天模式">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M7 12h10M10 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <span id="chatModeLabel">常规</span>
                   </button>
                 </div>
                 <div class="composer-right">
-                  <button class="mini-pill" type="button" id="policyBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="policyMenu">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18M5 8h14M7 16h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                    <span class="optional">规则</span>
-                  </button>
                   <button class="send-btn" type="submit" id="sendBtn" aria-label="发送" disabled>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   </button>
                 </div>
               </div>
             </form>
-            <div class="policy-menu" id="policyMenu" role="menu" hidden>
-              <strong>回答规则</strong>
-              <p>网页只调用 Obsidian Bridge；Bridge 继续委托 codex-ai-agent.bridgeAsk()。</p>
-              <p>检索范围以当前选择为准，QA 只写回当前范围。</p>
-              <p>回答必须列出依据；证据不足时直接说明缺口。</p>
+            <div class="scope-popup" id="scopePopup" role="dialog" aria-label="选择知识库范围" hidden>
+              <div class="scope-popup-head">
+                <strong>知识库范围</strong>
+                <span id="scopePopupHint">选择后用于后续提问。</span>
+              </div>
+              <div class="scope-popup-list" id="scopePopupList"></div>
             </div>
-            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号；回答会显示来源，检索不到直接答案时可手动沉淀为 QA。</div>
+            <div class="mode-popup" id="modePopup" role="dialog" aria-label="选择聊天模式" hidden>
+              <div class="scope-popup-head">
+                <strong>聊天模式</strong>
+                <span id="modePopupHint">只可在新对话发送前切换。</span>
+              </div>
+              <div class="mode-popup-list" id="modePopupList">
+                <button class="mode-option active" data-mode-option="chat" type="button">
+                  <span><strong>常规</strong><small>问答、评分、QA 写入按钮</small></span>
+                </button>
+                <button class="mode-option" data-mode-option="triage" type="button">
+                  <span><strong>Creepee</strong><small>Knowledge Triage 分诊</small></span>
+                </button>
+              </div>
+            </div>
+            <div class="composer-note" id="composerNote">请先登录 Creeperxco 账号。</div>
           </div>
         </section>
 
         <section class="route-panel" id="scopePanel" hidden aria-label="知识范围页面">
           <div class="route-inner">
             <div class="route-hero">
+              <button class="route-back" data-view="system" id="scopeBackBtn" type="button">返回系统设置</button>
               <span class="route-kicker">Scope</span>
               <h1>知识范围</h1>
               <p id="scopeHint">加载当前 Obsidian 范围。</p>
@@ -188,6 +176,7 @@ export function indexHtml() {
                 <div class="bridge-field">
                   <label for="scope">范围</label>
                   <select id="scope"></select>
+                  <div class="bridge-field-note" id="scopeChangeNotice">切换后会用于后续提问。</div>
                 </div>
                 <div class="bridge-field">
                   <label for="token">API Token</label>
@@ -210,9 +199,10 @@ export function indexHtml() {
         <section class="route-panel" id="qaPanel" hidden aria-label="QA 沉淀页面">
           <div class="route-inner">
             <div class="route-hero">
+              <button class="route-back" data-view="system" id="qaBackBtn" type="button">返回系统设置</button>
               <span class="route-kicker">QA Memory</span>
               <h1>QA 沉淀</h1>
-              <p>检索不到直接答案的回答会提示你确认写入所选范围的 00-qa 目录；后续评分跌破阈值时会追加风险复核。</p>
+              <p>QA 确认后会作为 Knowledge Triage 来源进入当前范围的确认队列；系统会先做重复和冲突预检，管理员确认后写入 inbox，后续晋升沿用 KT 流程。</p>
             </div>
             <section class="route-card">
               <div class="qa-summary">
@@ -226,6 +216,46 @@ export function indexHtml() {
           </div>
         </section>
 
+        <section class="route-panel" id="systemPanel" hidden aria-label="系统设置页面">
+          <div class="route-inner">
+            <div class="route-hero">
+              <span class="route-kicker">System</span>
+              <h1>系统设置</h1>
+              <p>这里集中管理 QA 沉淀、账号权限和 Cloudflare R2 灾备；普通用户只看到自己可用的入口。</p>
+            </div>
+            <div class="settings-grid">
+              <button class="settings-link" data-view="scope" title="知识范围" type="button">
+                <span class="settings-link-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                </span>
+                <strong>知识范围</strong>
+                <span>选择后续问答使用的 Obsidian 知识库范围，并刷新运行状态。</span>
+              </button>
+              <button class="settings-link" data-view="qa" title="QA 沉淀" type="button">
+                <span class="settings-link-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <strong>QA 沉淀</strong>
+                <span>查看由聊天触发的 QA 来源记录；确认后进入 KT 预检、管理员确认和 inbox 流程。</span>
+              </button>
+              <button class="settings-link admin-only" data-view="accounts" title="账号管理" type="button" hidden>
+                <span class="settings-link-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 8v-1.2a2.8 2.8 0 0 0-2.8-2.8H16M15.5 3.3a3.5 3.5 0 0 1 0 6.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <strong>账号管理</strong>
+                <span>管理员为 Sub2 用户分配可访问的知识范围，并由后端强制校验。</span>
+              </button>
+              <button class="settings-link admin-only" data-view="backup" title="灾备" type="button" hidden>
+                <span class="settings-link-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <strong>灾备</strong>
+                <span>配置 R2、执行 dry-run 或正式上传，并安装每日自动备份任务。</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section class="route-panel" id="triagePanel" hidden aria-label="Knowledge Triage 页面">
           <div class="route-inner">
             <div class="route-hero">
@@ -234,30 +264,6 @@ export function indexHtml() {
               <p>独立分诊会话会加载 knowledge-triage skill，并把写入建议交给 Bridge 按权限处理。</p>
             </div>
             <div class="route-grid triage-grid">
-              <section class="route-card triage-agent-card triage-chat-shell">
-                <div class="triage-agent-head">
-                  <div class="triage-agent-avatar">KT</div>
-                  <div>
-                    <h2>Knowledge Triage</h2>
-                    <p>knowledge-triage skill</p>
-                  </div>
-                </div>
-                <div class="triage-agent-thread" id="triageAgentThread" aria-live="polite">
-                  <article class="triage-agent-message agent">
-                    <strong>Knowledge Triage</strong>
-                    <p>把需要沉淀的事实、经验、口径或流程发给我。我会按 knowledge-triage skill 判断是否足够写入、整理成 inbox 条目，并交给 Bridge 按权限写入或等待管理员确认。</p>
-                  </article>
-                </div>
-                <form id="triageAgentForm" class="triage-agent-form triage-agent-composer">
-                  <textarea id="triageAgentInput" rows="2" placeholder="把需要沉淀的事实、流程或客户问答发给 Knowledge Triage..."></textarea>
-                  <div class="triage-agent-actions">
-                    <span class="triage-status" id="triageStatus">等待输入</span>
-                    <button class="triage-send-btn" id="triageAgentSend" type="submit" aria-label="发送给 Knowledge Triage">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </button>
-                  </div>
-                </form>
-              </section>
               <section class="route-card">
                 <div class="accounts-toolbar">
                   <div>
@@ -265,6 +271,20 @@ export function indexHtml() {
                     <p>管理员确认后写入 inbox；正式文档晋升也在这里确认。</p>
                   </div>
                   <button class="bridge-full-btn secondary compact-action" id="triageReloadBtn" type="button">刷新确认队列</button>
+                </div>
+                <div class="triage-filters">
+                  <select id="triageStatusFilter" aria-label="筛选 Triage 状态">
+                    <option value="active">处理中</option>
+                    <option value="all">全部</option>
+                    <option value="pending_write">待确认写入</option>
+                    <option value="written">已写入</option>
+                    <option value="pending_promotion">待确认晋升</option>
+                    <option value="promoted">已晋升</option>
+                    <option value="rejected">已驳回</option>
+                    <option value="withdrawn">已撤回</option>
+                    <option value="deleted">已删除</option>
+                  </select>
+                  <input id="triageSearch" type="search" placeholder="搜索内容、标签、来源">
                 </div>
                 <div class="triage-list" id="triageList">
                   <div class="qa-empty">暂无 triage 记录。</div>
@@ -277,6 +297,7 @@ export function indexHtml() {
         <section class="route-panel" id="accountsPanel" hidden aria-label="账号管理页面">
           <div class="route-inner">
             <div class="route-hero">
+              <button class="route-back" data-view="system" id="accountsBackBtn" type="button">返回系统设置</button>
               <span class="route-kicker">Admin</span>
               <h1>账号管理</h1>
               <p>Sub2 管理员可为普通用户指定允许访问的知识范围；管理员账号默认拥有全部范围。</p>
@@ -299,6 +320,7 @@ export function indexHtml() {
         <section class="route-panel" id="backupPanel" hidden aria-label="灾备页面">
           <div class="route-inner">
             <div class="route-hero">
+              <button class="route-back" data-view="system" id="backupBackBtn" type="button">返回系统设置</button>
               <span class="route-kicker">Cloudflare R2</span>
               <h1>灾备</h1>
               <p>Sub2 管理员可在后端保存 Cloudflare R2 配置并手动执行 Bridge 运行快照备份。</p>
@@ -368,7 +390,7 @@ export function indexHtml() {
 
   <div class="account-menu" id="accountMenu">
     <div class="account-head">
-      <div class="avatar" id="accountAvatar">你</div>
+      <div class="avatar account-avatar" id="accountAvatar">你</div>
       <div>
         <strong id="accountName">未登录</strong>
         <span id="accountTrust">使用 Creeperxco 账号</span>
@@ -413,7 +435,7 @@ export function indexHtml() {
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=${version}"></script>
 </body>
 </html>`;
 }

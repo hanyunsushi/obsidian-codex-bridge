@@ -64,6 +64,35 @@ test("askWithCodexAgent forwards skill context without treating it as a source",
   assert.equal(calls.length, 1);
   assert.equal(calls[0].context[0].kind, "skill");
   assert.equal(calls[0].context[0].label, "knowledge-triage");
+  assert.deepEqual(result.sources, []);
+});
+
+test("askWithCodexAgent derives sources from cited answer files instead of every retrieved context file", async () => {
+  const plugin = {
+    async bridgeAsk() {
+      return {
+        answer: [
+          "只依据其中一个文件作答。",
+          "",
+          "依据文件列表：",
+          "- 新沙营销知识库/a.md",
+        ].join("\n"),
+      };
+    },
+  };
+  const app = { plugins: { plugins: { "codex-ai-agent": plugin } } };
+
+  const result = await askWithCodexAgent({
+    app,
+    settings: { agent: { pluginId: "codex-ai-agent" } },
+    scope: { id: "xinsha", label: "新沙", path: "新沙营销知识库", scopeRoot: "/vault/新沙营销知识库" },
+    question: "问题",
+    context: [
+      { path: "新沙营销知识库/a.md", excerpt: "使用" },
+      { path: "新沙营销知识库/b.md", excerpt: "未使用" },
+    ],
+  });
+
   assert.deepEqual(result.sources, ["新沙营销知识库/a.md"]);
 });
 

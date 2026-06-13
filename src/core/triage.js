@@ -7,13 +7,21 @@ const MATURITIES = new Set(["raw", "observed", "verified"]);
 export function normalizeTriageInput(input = {}, settings = {}) {
   const content = String(input.content || "").trim();
   if (!content) throw Object.assign(new Error("Triage content is required."), { status: 400 });
-  return {
+  const normalized = {
     content,
     usage: String(input.usage || "").trim() || "待补充",
     source: String(input.source || "").trim() || "Bridge triage agent",
     tag: normalizeTag(input.tag || settings.triage?.defaultTag || "#未分类"),
     maturity: normalizeMaturity(input.maturity || settings.triage?.defaultMaturity),
   };
+  const sourceType = String(input.sourceType || "").trim();
+  const sourceMessageId = String(input.sourceMessageId || "").trim();
+  if (sourceType) normalized.sourceType = sourceType;
+  if (sourceMessageId) normalized.sourceMessageId = sourceMessageId;
+  if (input.writePreflight && typeof input.writePreflight === "object") normalized.writePreflight = input.writePreflight;
+  if (input.qaPreflight && typeof input.qaPreflight === "object") normalized.qaPreflight = input.qaPreflight;
+  if (input.qaMeta && typeof input.qaMeta === "object") normalized.qaMeta = input.qaMeta;
+  return normalized;
 }
 
 export function appendTriageInbox({ scope, settings, record }) {
@@ -24,16 +32,42 @@ export function appendTriageInbox({ scope, settings, record }) {
   fs.mkdirSync(inboxDir, { recursive: true });
   const file = nextNumberedFile(inboxDir, prefix, triageSettings.maxInboxFileBytes || 4 * 1024 * 1024);
   const date = new Date().toISOString().slice(0, 10);
-  const entry = [
-    `- [ ] ${record.tag || "#未分类"} 成熟度: ${record.maturity || "raw"}`,
-    `  内容：${record.content}`,
-    `  可能用途：${record.usage || "待补充"}`,
-    `  来源：${record.source || "Bridge triage agent"}`,
-    `  triage_id：${record.id}`,
-    "",
-  ].join("\n");
+  const entry = formatTriageInboxEntry(record);
   appendUnderDateHeading(file, prefix, date, entry);
   return file;
+}
+
+export function replaceTriageInboxEntry({ scope, settings, record }) {
+  const removed = removeTriageInboxEntry({ record });
+  const inboxFile = appendTriageInbox({ scope, settings, record });
+  return { removed: removed.removed, file: inboxFile };
+}
+
+export function removeTriageInboxEntry({ record }) {
+  const file = record?.inboxFile;
+  const id = String(record?.id || "").trim();
+  if (!file || !id || !fs.existsSync(file)) return { removed: false, file };
+
+  const text = fs.readFileSync(file, "utf8");
+  const lines = text.split("\n");
+  const marker = `triage_id：${id}`;
+  const markerIndex = lines.findIndex((line) => line.trim() === marker);
+  if (markerIndex === -1) return { removed: false, file };
+
+  let start = markerIndex;
+  while (start >= 0 && !/^- \[ \] /.test(lines[start])) start -= 1;
+  if (start < 0) return { removed: false, file };
+
+  let end = markerIndex + 1;
+  while (end < lines.length && !isTriageEntryBoundary(lines[end])) end += 1;
+
+  const next = [...lines.slice(0, start), ...lines.slice(end)].join("\n").replace(/\n{4,}/g, "\n\n\n");
+  fs.writeFileSync(file, next);
+  return { removed: true, file };
+}
+
+function isTriageEntryBoundary(line) {
+  return /^- \[ \] /.test(line) || /^## \d{4}-\d{2}-\d{2}\s*$/.test(line);
 }
 
 export function appendTriagePromotion({ scope, record, targetPath, adminUser }) {
@@ -91,6 +125,25 @@ export function nextNumberedFile(dir, prefix, maxBytes) {
   const match = files.at(-1).match(/-(\d+)\.md$/);
   const nextNumber = String(match ? Number(match[1]) + 1 : files.length + 1).padStart(3, "0");
   return path.join(dir, `${prefix}-${nextNumber}.md`);
+}
+
+function formatTriageInboxEntry(record) {
+  const lines = [
+    `- [ ] ${record.tag || "#未分类"} 成熟度: ${record.maturity || "raw"}`,
+    ...formatIndentedField("内容", record.content),
+    ...formatIndentedField("可能用途", record.usage || "待补充"),
+    ...formatIndentedField("来源", record.source || "Bridge triage agent"),
+  ];
+  if (record.sourceType) lines.push(`  来源类型：${record.sourceType}`);
+  if (record.sourceMessageId) lines.push(`  source_message_id：${record.sourceMessageId}`);
+  lines.push(`  triage_id：${record.id}`, "");
+  return lines.join("\n");
+}
+
+function formatIndentedField(label, value) {
+  const text = String(value || "").trim();
+  const lines = text ? text.split(/\r?\n/) : ["待补充"];
+  return lines.map((line, index) => (index === 0 ? `  ${label}：${line}` : `    ${line}`));
 }
 
 function appendUnderDateHeading(file, title, date, entry) {

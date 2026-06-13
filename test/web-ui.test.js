@@ -1,8 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { indexHtml } from "../src/web/index.js";
 import { appJs } from "../src/web/app.js";
 import { stylesCss } from "../src/web/styles.js";
+
+test("generated browser app script is syntactically valid", () => {
+  assert.doesNotThrow(() => new vm.Script(appJs()));
+});
+
+test("web shell uses versioned assets so browser refresh loads rebuilt app", () => {
+  const html = indexHtml("cache-test-123");
+
+  assert.match(html, /href="\/styles\.css\?v=cache-test-123"/);
+  assert.match(html, /src="\/app\.js\?v=cache-test-123"/);
+  assert.doesNotMatch(html, /href="\/styles\.css"/);
+  assert.doesNotMatch(html, /src="\/app\.js"/);
+});
 
 test("web UI exposes Sub2-backed auth controls instead of local account wording", () => {
   const html = indexHtml();
@@ -25,21 +39,48 @@ test("web UI exposes Sub2-backed auth controls instead of local account wording"
   assert.doesNotMatch(html, />用户名</);
 });
 
+test("web UI accepts Sub2 iframe SSO tickets only from trusted Sub2 origins", () => {
+  const js = appJs();
+
+  assert.match(js, /function allowedSub2Origins\(\)/);
+  assert.match(js, /new Set\(\)/);
+  assert.match(js, /url\.hostname === "127\.0\.0\.1" \|\| url\.hostname === "localhost"/);
+  assert.match(js, /origins\.add\(url\.protocol \+ "\/\/127\.0\.0\.1:" \+ url\.port\)/);
+  assert.match(js, /origins\.add\(url\.protocol \+ "\/\/localhost:" \+ url\.port\)/);
+  assert.match(js, /addOrigin\("http:\/\/127\.0\.0\.1:8080"\)/);
+  assert.match(js, /addOrigin\("http:\/\/localhost:8080"\)/);
+  assert.match(js, /function allowedSub2Origin\(\)/);
+  assert.match(js, /state\.settings\?\.sub2\?\.frontendUrl \|\| "http:\/\/127\.0\.0\.1:8080"/);
+  assert.match(js, /function handleSub2SSOMessage\(event\)/);
+  assert.match(js, /!allowedSub2Origins\(\)\.has\(event\.origin\)/);
+  assert.match(js, /data\.type !== "sub2api:creepee-sso" \|\| !data\.ticket/);
+  assert.match(js, /api\("\/api\/auth\/sub2-sso"/);
+  assert.match(js, /body: JSON\.stringify\(\{ ticket: data\.ticket \}\)/);
+  assert.match(js, /finishAuth\(result, \{ silent: true \}\)/);
+  assert.match(js, /function finishAuth\(result, options = \{\}\)/);
+  assert.match(js, /if \(!options\.silent\) showToast\("登录成功", "success"\)/);
+  assert.match(js, /window\.addEventListener\("message"/);
+});
+
 test("sidebar keeps one account entry and supports collapsed icon rail", () => {
   const html = indexHtml();
   const styles = stylesCss();
+  const nav = html.match(/<nav class="sidebar-nav"[\s\S]*?<\/nav>/)?.[0] || "";
 
   assert.match(html, /id="sidebarFooter"[^>]*data-account-entry/);
   assert.match(html, /id="accountBtn"[^>]*aria-label="账号菜单"/);
   assert.doesNotMatch(html, /id="settingsBtn"/);
   assert.match(html, /id="collapseBtn"[^>]*aria-label="折叠侧边栏"[^>]*title="折叠侧边栏"/);
-  assert.match(html, /data-view="chat"[^>]*title="聊天"/);
-  assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
-  assert.match(html, /data-view="qa"[^>]*title="QA 沉淀"/);
-  assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
-  assert.match(html, /data-view="accounts"[^>]*title="账号管理"/);
+  assert.match(nav, /data-view="chat"[^>]*title="聊天"/);
+  assert.match(nav, /data-view="triage"[^>]*title="Knowledge Triage"/);
+  assert.match(nav, /class="nav-item admin-only"[^>]*data-view="system"[^>]*title="系统设置"[^>]*hidden/);
+  assert.doesNotMatch(nav, /data-view="scope"/);
+  assert.doesNotMatch(nav, /data-view="qa"/);
+  assert.doesNotMatch(nav, /data-view="accounts"/);
+  assert.doesNotMatch(nav, /data-view="backup"/);
   assert.doesNotMatch(html, /<span class="nav-text">用户<\/span>/);
   assert.match(styles, /app-shell\.sidebar-collapsed \.sidebar-footer/);
+  assert.match(styles, /\[hidden\]\s*\{[^}]*display:\s*none !important;/s);
 });
 
 test("sidebar collapse control uses hamburger icon and is hidden inside mobile drawer", () => {
@@ -52,27 +93,66 @@ test("sidebar collapse control uses hamburger icon and is hidden inside mobile d
   assert.match(styles, /@media \(max-width: 900px\)[\s\S]*\.sidebar-top\s*\{[\s\S]*grid-template-columns: 42px minmax\(0, 1fr\);/);
 });
 
-test("knowledge scope controls live in a route page instead of a permanent sidebar card", () => {
+test("knowledge scope controls are available from a composer popup and system settings", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
+  const nav = html.match(/<nav class="sidebar-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  const topbar = html.match(/<header class="topbar"[\s\S]*?<\/header>/)?.[0] || "";
+  const composer = html.match(/<form class="composer"[\s\S]*?<\/form>/)?.[0] || "";
+  const systemPanel = html.match(/id="systemPanel"[\s\S]*?<\/section>/)?.[0] || "";
 
   assert.doesNotMatch(html, /id="scopeCard"/);
   assert.match(html, /id="scopePanel"/);
-  assert.match(html, /data-view="scope"[^>]*title="知识范围"/);
+  assert.doesNotMatch(nav, /data-view="scope"/);
+  assert.doesNotMatch(topbar, /id="modelTrigger"/);
+  assert.match(composer, /id="scopePopupBtn"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
+  assert.match(html, /id="scopePopup"[^>]*role="dialog"[^>]*hidden/);
+  assert.match(html, /id="scopePopupList"/);
+  assert.match(html, /id="scopePopupHint"/);
+  assert.match(systemPanel, /data-view="scope"[^>]*title="知识范围"/);
+  assert.match(js, /scopePopupBtn: document\.getElementById\("scopePopupBtn"\)/);
+  assert.match(js, /function toggleScopePopup/);
+  assert.match(js, /function renderScopePopup/);
+  assert.match(js, /scopePopupBtn\.setAttribute\("aria-expanded"/);
+  assert.match(js, /handleScopeSelect\(scope\.id\)/);
   assert.match(js, /scopePanel: document\.getElementById\("scopePanel"\)/);
   assert.match(js, /setRoute\("scope"\)/);
+  assert.match(js, /showToast\("已切换知识范围："/);
+  assert.match(styles, /\.scope-popup/);
+  assert.match(styles, /\.scope-popup-btn/);
+  assert.match(styles, /\.scope-option/);
   assert.match(styles, /#scopePanel #reload\s*\{[^}]*margin-top: 16px;/s);
 });
 
-test("sidebar route pages do not duplicate navigation with return chat buttons", () => {
+test("system child route pages provide return buttons back to system settings", () => {
   const html = indexHtml();
   const js = appJs();
 
   assert.doesNotMatch(html, /返回聊天/);
-  assert.doesNotMatch(html, /class="route-back"/);
-  assert.doesNotMatch(html, /id="(?:scope|qa|triage|accounts|backup)BackBtn"/);
-  assert.doesNotMatch(js, /(?:scope|qa|triage|accounts|backup)BackBtn/);
+  assert.match(html, /class="route-back"[^>]*data-view="system"[^>]*id="scopeBackBtn"[\s\S]*返回系统设置/);
+  assert.match(html, /class="route-back"[^>]*data-view="system"[^>]*id="qaBackBtn"[\s\S]*返回系统设置/);
+  assert.match(html, /class="route-back"[^>]*data-view="system"[^>]*id="accountsBackBtn"[\s\S]*返回系统设置/);
+  assert.match(html, /class="route-back"[^>]*data-view="system"[^>]*id="backupBackBtn"[\s\S]*返回系统设置/);
+  assert.match(js, /document\.querySelectorAll\("\.route-back, \.settings-link"\)/);
+});
+
+test("system settings groups QA, account management, and backup routes", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /data-view="system"[^>]*title="系统设置"/);
+  assert.match(html, /id="systemPanel"/);
+  assert.match(html, /<h1>系统设置<\/h1>/);
+  assert.match(html, /class="settings-link"[^>]*data-view="scope"/);
+  assert.match(html, /class="settings-link"[^>]*data-view="qa"/);
+  assert.match(html, /class="settings-link admin-only"[^>]*data-view="accounts"[^>]*hidden/);
+  assert.match(html, /class="settings-link admin-only"[^>]*data-view="backup"[^>]*hidden/);
+  assert.match(js, /systemPanel: document\.getElementById\("systemPanel"\)/);
+  assert.match(js, /view === "system"/);
+  assert.match(js, /function navigateTo/);
+  assert.match(styles, /\.settings-grid/);
 });
 
 test("account management route lets Sub2 admins manage user scope permissions", () => {
@@ -133,49 +213,219 @@ test("backup route exposes daily Cloudflare R2 schedule controls", () => {
   assert.match(styles, /input:checked \+ \.switch-ui/);
 });
 
-test("knowledge triage route has a soft chat-style UI and admin confirmation flow", () => {
+test("knowledge triage route keeps only the queue while chat composer provides KT mode", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
+  const composer = html.match(/<form class="composer"[\s\S]*?<\/form>/)?.[0] || "";
 
   assert.match(html, /data-view="triage"[^>]*title="Knowledge Triage"/);
   assert.match(html, /id="triagePanel"/);
   assert.match(html, /<h1>Knowledge Triage<\/h1>/);
   assert.doesNotMatch(html + js, /Codex Triage/);
   assert.match(html, /knowledge-triage/);
-  assert.match(html, /id="triageAgentForm"/);
-  assert.match(html, /id="triageAgentInput"/);
-  assert.match(html, /id="triageAgentThread"/);
+  assert.match(composer, /id="chatModeBtn"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
+  assert.match(html, /id="modePopup"[^>]*role="dialog"[^>]*hidden/);
+  assert.match(html, /id="modePopupList"/);
+  assert.match(html, /data-mode-option="chat"/);
+  assert.match(html, /data-mode-option="triage"/);
+  assert.match(html, /<span id="chatModeLabel">常规<\/span>/);
+  assert.match(html, /<strong>常规<\/strong><small>问答、评分、QA 写入按钮<\/small>/);
+  assert.match(html, /<strong>Creepee<\/strong><small>Knowledge Triage 分诊<\/small>/);
+  assert.doesNotMatch(html, /mode-option-icon/);
+  assert.doesNotMatch(html, /id="triageAgentForm"/);
+  assert.doesNotMatch(html, /id="triageAgentInput"/);
+  assert.doesNotMatch(html, /id="triageAgentThread"/);
+  assert.doesNotMatch(html, /id="triageMascotBtn"/);
+  assert.doesNotMatch(html, /id="triageMascotCanvas"/);
+  assert.doesNotMatch(html, /claude-crab/);
+  assert.match(html, /id="triageStatusFilter"/);
+  assert.match(html, /id="triageSearch"/);
   assert.match(html, /id="triageList"/);
   assert.match(html, /id="triageReloadBtn"/);
   assert.doesNotMatch(html, /id="triageContent"/);
   assert.doesNotMatch(html, /id="triageMaturity"/);
   assert.match(js, /triagePanel: document\.getElementById\("triagePanel"\)/);
-  assert.match(js, /triageAgentInput: document\.getElementById\("triageAgentInput"\)/);
+  assert.match(js, /chatModeBtn: document\.getElementById\("chatModeBtn"\)/);
+  assert.match(js, /modePopup: document\.getElementById\("modePopup"\)/);
+  assert.match(js, /function toggleModePopup/);
+  assert.match(js, /function setSelectedMode/);
+  assert.match(js, /function lockConversationMode/);
+  assert.match(js, /return mode === "triage" \? "Creepee" : "常规"/);
+  assert.match(js, /askTriage\(text, \{ signal: controller\.signal \}\)/);
+  assert.match(js, /state\.selectedMode === "triage"/);
+  assert.match(js, /thread\.mode === "triage"/);
+  assert.match(js, /message\.mode === "triage"/);
   assert.match(js, /view === "triage"/);
   assert.match(js, /\/api\/triage\/records/);
   assert.match(js, /\/api\/triage\/agent/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/confirm/);
   assert.match(js, /\/api\/triage\/" \+ encodeURIComponent\(id\) \+ "\/promote/);
-  assert.match(js, /Knowledge Triage 正在分诊/);
+  assert.match(js, /function startTriageInlineEdit/);
+  assert.match(js, /function rejectTriage/);
+  assert.match(js, /function withdrawTriage/);
+  assert.match(js, /function deleteTriage/);
+  assert.match(js, /triageStatusFilter: document\.getElementById\("triageStatusFilter"\)/);
+  assert.match(js, /triageSearch: document\.getElementById\("triageSearch"\)/);
   assert.doesNotMatch(html + js, /Hermes/i);
   assert.match(styles, /\.triage-list/);
-  assert.match(styles, /\.triage-chat-shell/);
-  assert.match(styles, /\.triage-agent-thread/);
-  assert.match(styles, /\.triage-agent-message/);
-  assert.match(styles, /\.triage-agent-composer/);
-  assert.match(styles, /\.triage-send-btn/);
+  assert.match(styles, /\.triage-filters/);
+  assert.match(styles, /\.triage-edit/);
+  assert.match(styles, /\.route-grid\.triage-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/s);
+  assert.match(styles, /\.triage-item\s*\{[^}]*padding: 18px;/s);
+  assert.match(styles, /\.triage-content\s*\{[^}]*font-size: 15px;/s);
+  assert.match(styles, /\.mode-popup/);
+  assert.match(styles, /\.chat-mode-btn/);
+  assert.match(styles, /\.mode-option/);
+  assert.match(styles, /\.mode-popup \.mode-option\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/s);
+  assert.doesNotMatch(styles, /\.mode-option-icon/);
   assert.match(styles, /\.triage-promote/);
+  assert.doesNotMatch(styles, /\.triage-chat-shell/);
+  assert.doesNotMatch(styles, /\.triage-agent-thread/);
+  assert.doesNotMatch(styles, /\.triage-agent-composer/);
+  assert.doesNotMatch(styles, /\.triage-send-btn/);
+  assert.doesNotMatch(styles, /\.triage-mascot-canvas/);
+  assert.doesNotMatch(styles, /\.claude-crab/);
 });
 
-test("composer policy control opens a menu instead of writing a chat message", () => {
+test("knowledge triage queue edits records inline on the card instead of prompt dialogs", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function startTriageInlineEdit/);
+  assert.match(js, /function cancelTriageInlineEdit/);
+  assert.match(js, /function saveTriageInlineEdit/);
+  assert.match(js, /triage-edit-form/);
+  assert.match(js, /triage-edit-content/);
+  assert.match(js, /triage-edit-usage/);
+  assert.match(js, /triage-edit-source/);
+  assert.match(js, /triage-edit-tag/);
+  assert.match(js, /triage-edit-maturity/);
+  assert.match(js, /triage-edit-save/);
+  assert.match(js, /triage-edit-cancel/);
+  assert.match(js, /edit\.addEventListener\("click", \(\) => startTriageInlineEdit\(record\.id, item\)\)/);
+  assert.doesNotMatch(js, /window\.prompt\("编辑内容"/);
+  assert.doesNotMatch(js, /async function editTriage/);
+  assert.match(styles, /\.triage-edit-form/);
+  assert.match(styles, /\.triage-edit-content/);
+  assert.match(styles, /\.triage-edit-grid/);
+});
+
+test("topbar omits model and share controls while composer keeps scope popup only", () => {
   const html = indexHtml();
   const js = appJs();
+  const topbar = html.match(/<header class="topbar"[\s\S]*?<\/header>/)?.[0] || "";
+  const composer = html.match(/<form class="composer"[\s\S]*?<\/form>/)?.[0] || "";
 
-  assert.match(html, /id="policyBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
-  assert.match(html, /id="policyMenu"[^>]*role="menu"[^>]*hidden/);
-  assert.match(js, /function togglePolicyMenu/);
-  assert.doesNotMatch(js, /policyBtn\.addEventListener\("click", \(\) => \{\s*showSystemMessage/s);
+  assert.doesNotMatch(topbar, /id="modelTrigger"/);
+  assert.doesNotMatch(topbar, /id="currentModel"/);
+  assert.doesNotMatch(topbar, /id="shareBtn"/);
+  assert.doesNotMatch(topbar, /复制链接/);
+  assert.match(composer, /id="scopePopupBtn"/);
+  assert.doesNotMatch(composer, /data-view="scope"/);
+  assert.doesNotMatch(composer, /id="scopeFocusBtn"/);
+  assert.doesNotMatch(composer, /id="stateBtn"/);
+  assert.doesNotMatch(composer, /id="policyBtn"/);
+  assert.doesNotMatch(html, /id="policyMenu"/);
+  assert.doesNotMatch(js, /function togglePolicyMenu/);
+  assert.doesNotMatch(js, /scopeFocusBtn|stateBtn|policyBtn|shareBtn/);
+});
+
+test("assistant and welcome avatars use the bridge logo on a black background", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
+  assert.match(html, /<meta name="apple-mobile-web-app-title" content="Obsidian Codex">/);
+  assert.match(html, /<link rel="apple-touch-icon" href="\/assets\/bridge-logo\.png">/);
+  assert.match(html, /<link rel="icon" href="\/assets\/bridge-logo\.png" type="image\/png">/);
+  assert.match(html, /<div class="brand-mark"><img class="brand-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
+  assert.match(html, /<div class="welcome-mark"><img class="welcome-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
+  assert.match(js, /<div class="message-avatar"><img class="message-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
+  assert.doesNotMatch(js, /<div class="message-avatar">OC<\/div>/);
+  assert.match(styles, /\.message-logo/);
+  assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.message-avatar\s*\{[^}]*background: var\(--near-black\);/s);
+});
+
+test("global user avatars use terracotta background and the first username character", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(html, /class="avatar avatar-btn account-avatar" id="accountBtn"/);
+  assert.match(html, /class="avatar account-avatar" id="accountAvatar"/);
+  assert.match(js, /function userAvatarInitial/);
+  assert.match(js, /const avatarText = name === "未登录" \? "你" : userAvatarInitial\(name\)/);
+  assert.match(js, /trim\(\)\.slice\(0, 1\)\.toUpperCase\(\)/);
+  assert.match(js, /function currentUserAvatarText/);
+  assert.match(js, /<div class="message-avatar">' \+ currentUserAvatarText\(\) \+ '<\/div>/);
+  assert.doesNotMatch(js, /<div class="message-avatar">你<\/div>/);
+  assert.match(styles, /\.account-avatar\s*\{[^}]*background: var\(--terracotta\);[^}]*color: var\(--ivory\);/s);
+  assert.match(styles, /\.message\.user \.message-avatar\s*\{[^}]*background: var\(--terracotta\);[^}]*color: var\(--ivory\);/s);
+});
+
+test("KT mode shares normal chat request lifecycle and hides rating or QA write actions", () => {
+  const html = indexHtml();
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.doesNotMatch(html, /id="triageMascotBtn"/);
+  assert.doesNotMatch(html, /id="triageMascotCanvas"/);
+  assert.match(js, /function creepeeAvatarHtml/);
+  assert.match(js, /class="creepee-avatar-canvas"/);
+  assert.match(js, /function createCreepeeAvatarController/);
+  assert.match(js, /function initializeCreepeeAvatars/);
+  assert.match(js, /function setCreepeeAvatarAction/);
+  assert.match(js, /setCreepeeAvatarAction\(node, "charge"\)/);
+  assert.match(js, /setCreepeeAvatarAction\(assistant, "idle"\)/);
+  assert.match(js, /setCreepeeAvatarAction\(canvas, "wave"\)/);
+  assert.match(js, /createTypingMessage\(\{ mode: "triage" \}\)/);
+  assert.match(js, /addMessage\("assistant", item\.answer \|\| "", "assistant", \{ mode: item\.mode \}\)/);
+  assert.match(styles, /\.creepee-avatar-canvas/);
+  assert.match(js, /async function askTriage\(question, options = \{\}\)/);
+  assert.match(js, /body: JSON\.stringify\(\{ scopeId: els\.scope\.value, message: question, threadId: state\.currentThreadId \}\)/);
+  assert.match(js, /\/api\/triage\/agent/);
+  assert.match(js, /setAssistantFailure\(assistant, error\.message \|\| "请求失败"\)/);
+  assert.match(js, /attachAssistantActions\(assistant, finalMessage, \{ skipKnowledgeTools: true \}\)/);
+  assert.match(js, /if \(options\.skipKnowledgeTools === true \|\| message\.mode === "triage"\) return/);
+  assert.doesNotMatch(js, /addTriageAgentMessage/);
+  assert.doesNotMatch(js, /pendingTriageAbortController/);
+});
+
+test("new chat appears in history only after the first message is sent", () => {
+  const js = appJs();
+  const styles = stylesCss();
+  const clearThreadBody = js.match(/function clearThread\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+
+  assert.match(js, /function upsertLocalHistoryThread/);
+  assert.match(js, /function removeLocalHistoryThread/);
+  assert.match(js, /id: state\.currentThreadId/);
+  assert.match(js, /isLocalDraft: true/);
+  assert.match(js, /title: "新对话"/);
+  assert.match(js, /messageCount: 0/);
+  assert.doesNotMatch(clearThreadBody, /upsertLocalHistoryThread/);
+  assert.doesNotMatch(clearThreadBody, /renderHistory\(\)/);
+  assert.match(js, /const userMessage = addMessage\("user", question, "user"\);\s*\n\s*upsertLocalHistoryThread\(\{ title: question \}\);/);
+  assert.match(js, /const userMessage = addMessage\("user", question, "user"\);\s*\n\s*upsertLocalHistoryThread\(\{ title: question, mode: "triage" \}\);/);
+  assert.match(js, /removeLocalHistoryThread\(finalMessage\.threadId \|\| state\.currentThreadId\)/);
+  assert.match(js, /removeLocalHistoryThread\(thread\.id\)/);
+  assert.match(js, /thread\.isLocalDraft/);
+  assert.match(styles, /\.history-row\.is-local-draft/);
+});
+
+test("assistant source footer only displays files actually cited by the answer", () => {
+  const js = appJs();
+
+  assert.match(js, /function extractCitedSources\(text, sources = \[\]\)/);
+  assert.match(js, /function renderSources\(messageNode, sources, answerText = ""\)/);
+  assert.match(js, /const cited = extractCitedSources\(answerText, sources\)/);
+  assert.match(js, /if \(!cited\.length\)/);
+  assert.match(js, /src\.textContent = "来源：" \+ cited\.join\("；"\)/);
+  assert.match(js, /renderSources\(assistant, data\.sources \|\| \[\], assistant\.querySelector\("\\.bridge-text"\)\?\.textContent \|\| ""\)/);
+  assert.match(js, /renderSources\(assistant, finalMessage\.sources \|\| \[\], finalMessage\.answer \|\| ""\)/);
+  assert.match(js, /renderSources\(assistant, item\.sources \|\| \[\], item\.answer \|\| ""\)/);
 });
 
 test("empty home view can scroll internally on squeezed viewports without body scrolling", () => {
@@ -205,10 +455,18 @@ test("login success shows a toast notification", () => {
 });
 
 test("knowledge-gap answers show explicit QA write confirmation without rating thresholds", () => {
+  const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
 
+  assert.match(html, /QA 确认后会作为 Knowledge Triage 来源进入当前范围的确认队列/);
+  assert.doesNotMatch(html, /高评分后确认沉淀/);
+  assert.doesNotMatch(html, /写入所选范围的 00-qa 目录/);
   assert.match(js, /function renderQaSuggestion/);
+  assert.match(js, /function qaPanelRecords/);
+  assert.match(js, /record\.sourceType === "qa"/);
+  assert.match(js, /record\.qaMeta\?\.question/);
+  assert.match(js, /已写入 inbox/);
   assert.match(js, /检测到知识库空白，是否将本 Q&A 写入知识库/);
   assert.match(js, /\/api\/qa\/confirm/);
   assert.match(js, /\/api\/qa\/dismiss/);
@@ -216,8 +474,9 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.match(js, /suggestion\?\.dismissed === true/);
   assert.match(js, /state\.messages = state\.messages\.map/);
   assert.match(js, /qaSuggestion/);
-  assert.match(js, /renderQaSuggestion\(assistant, finalMessage, finalMessage\.qaSuggestion\)/);
+  assert.match(js, /attachAssistantActions\(assistant, finalMessage\)/);
   assert.match(js, /const bubble = messageNode\.querySelector\("\.bubble"\) \|\| messageNode/);
+  assert.doesNotMatch(js, /高评分后确认沉淀/);
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);
@@ -225,6 +484,31 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.match(styles, /\.qa-confirm\s*\{[^}]*width: 100%;/s);
   assert.match(styles, /\.qa-confirm-actions button\s*\{[^}]*white-space: nowrap;/s);
   assert.match(styles, /\.message\.assistant \.message-body\s*\{[^}]*justify-self: stretch;/s);
+});
+
+test("QA confirmation and rating are opened from assistant message tool buttons", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function ratingIconSvg/);
+  assert.match(js, /function qaIconSvg/);
+  assert.match(js, /function attachAssistantActions/);
+  assert.match(js, /button\.className = "tool-btn " \+ className/);
+  assert.match(js, /button\.setAttribute\("aria-label", label\)/);
+  assert.match(js, /button\.addEventListener\("click", onClick\)/);
+  assert.match(js, /addToolButton\(tools, "rating-toggle-btn", "评分", ratingIconSvg\(\), \(\) => toggleRatingPanel/);
+  assert.match(js, /addToolButton\(tools, "qa-toggle-btn", "写入 QA", qaIconSvg\(\), \(\) => toggleQaPanel/);
+  assert.match(js, /addRating\(messageNode, message, \{ hidden: true \}\)/);
+  assert.match(js, /renderQaSuggestion\(messageNode, message, message\.qaSuggestion, \{ hidden: true \}\)/);
+  assert.match(js, /button\.textContent = "强制写入"/);
+  assert.match(js, /body: JSON\.stringify\(\{ messageId: message\.id, force: button\.dataset\.forceWrite === "true" \}\)/);
+  assert.match(js, /qa-confirm-no/);
+  assert.doesNotMatch(js, /addRating\(assistant, finalMessage\);\s*renderQaSuggestion\(assistant, finalMessage/);
+  assert.doesNotMatch(js, /addRating\(assistant, item\);\s*renderQaSuggestion\(assistant, item/);
+  assert.match(styles, /\.rating-row\[hidden\]/);
+  assert.match(styles, /\.qa-confirm\[hidden\]/);
+  assert.match(styles, /\.rating-toggle-btn/);
+  assert.match(styles, /\.qa-toggle-btn/);
 });
 
 test("rating hover previews stars cumulatively from the left", () => {
@@ -238,7 +522,7 @@ test("rating hover previews stars cumulatively from the left", () => {
   assert.match(styles, /\.rating-row button\.preview/);
 });
 
-test("main chat uses Claude Code thinking microcopy instead of Chinese loading text", () => {
+test("main and triage thinking indicators use official Claude Desktop clay logo animation variants", () => {
   const js = appJs();
   const styles = stylesCss();
 
@@ -254,7 +538,29 @@ test("main chat uses Claude Code thinking microcopy instead of Chinese loading t
   assert.match(js, /function setThoughtMeta/);
   assert.match(js, /Thought for /);
   assert.match(js, /dataset\.thinkingVerb/);
+  assert.match(js, /const CCD_LOGO_THINKING_STATES = Object\.freeze\(\[/);
+  for (const key of ["thinking", "waiting", "tickle", "orbiting", "writing", "shimmer", "entrance", "exit"]) {
+    assert.match(js, new RegExp('"' + key + '"'));
+  }
+  assert.match(js, /function loadCcdLogoThinkingAnimations/);
+  assert.match(js, /function pickCcdLogoThinkingState/);
+  assert.match(js, /let lastCcdLogoThinkingState = ""/);
+  assert.match(js, /next === lastCcdLogoThinkingState/);
+  assert.match(js, /import\("\/assets\/ccd-logo-thinking\.js"\)/);
+  assert.match(js, /animations\?\.\[state\]/);
+  assert.match(js, /function createCcdThinkingObject/);
+  assert.match(js, /document\.createElement\("div"\)/);
+  assert.match(js, /ccd-logo-thinking-object/);
+  assert.match(js, /node\.dataset\.thinkingState = state/);
+  assert.match(js, /ccd-thinking-frames/);
+  assert.match(js, /--ccd-thinking-duration/);
+  assert.doesNotMatch(js, /const CCD_LOGO_THINKING_STATE = "thinking"/);
+  assert.doesNotMatch(js, /\/assets\/ccd-thinking\//);
+  assert.doesNotMatch(js, /\.gif/);
   assert.match(js, /class="thinking-line"/);
+  assert.match(js, /class="thinking-object-slot"/);
+  assert.match(js, /appendChild\(createCcdThinkingObject\(\)\)/);
+  assert.doesNotMatch(js, /createCcdThinkingObject\("triage-thinking-object"\)/);
   assert.match(js, /class="thinking-word"/);
   assert.match(js, /setStatus\("Working…", "thinking"\)/);
   assert.doesNotMatch(js, /setInterval\(\(\) => setThinkingMicrocopy/);
@@ -262,8 +568,87 @@ test("main chat uses Claude Code thinking microcopy instead of Chinese loading t
   assert.doesNotMatch(js, /思考中/);
   assert.match(styles, /\.thought-meta/);
   assert.match(styles, /\.thinking-line/);
+  assert.match(styles, /\.thinking-object-slot/);
+  assert.match(styles, /\.thinking-object-slot\s*\{[^}]*width: 26px;[^}]*height: 26px;/s);
+  assert.match(styles, /\.ccd-thinking-object/);
+  assert.match(styles, /\.ccd-thinking-object\s*\{[^}]*width: 24px;[^}]*height: 24px;/s);
+  assert.match(styles, /\.ccd-logo-thinking-object/);
+  assert.match(styles, /\.ccd-thinking-frames/);
+  assert.match(styles, /@keyframes ccd-logo-thinking/);
+  assert.match(styles, /steps\(var\(--ccd-thinking-frames\), jump-none\)/);
+  assert.match(styles, /fill: currentColor/);
+  assert.match(styles, /\.ccd-thinking-object\s*\{[^}]*color: var\(--accent-2\);/s);
+  assert.doesNotMatch(styles, /\.thinking-object-slot\s*\{[^}]*width: 3[2-9]px;/s);
+  assert.doesNotMatch(styles, /\.ccd-thinking-object\s*\{[^}]*width: 5[0-9]px;/s);
   assert.match(styles, /\.thinking-word\s*\{[^}]*color: var\(--accent\);/s);
   assert.match(styles, /\.bridge-thinking/);
+});
+
+test("chat send becomes a stop button in both chat and KT modes and stopped user messages can be edited", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /let pendingChatAbortController = null/);
+  assert.doesNotMatch(js, /let pendingTriageAbortController = null/);
+  assert.match(js, /function isAbortError/);
+  assert.match(js, /function abortPendingChat/);
+  assert.match(js, /function setSendButtonMode/);
+  assert.match(js, /function stopIconSvg/);
+  assert.match(js, /new AbortController\(\)/);
+  assert.match(js, /pendingChatAbortController = controller/);
+  assert.match(js, /signal: options\.signal/);
+  assert.match(js, /fetch\("\/api\/ask\/stream"[\s\S]*signal: signal/);
+  assert.match(js, /api\("\/api\/triage\/agent"[\s\S]*signal: signal/);
+  assert.match(js, /if \(pendingChatAbortController\) \{\s*abortPendingChat\(\);\s*return;/);
+  assert.match(js, /function markStoppedUserMessageEditable/);
+  assert.match(js, /className = "tool-btn message-edit-btn"/);
+  assert.match(js, /aria-label", "编辑并重新发送"/);
+  assert.match(js, /fillStoppedMessageForEdit/);
+  assert.match(js, /els\.promptInput\.value = text/);
+  assert.match(js, /setAssistantText\(assistant, "已停止。"\)/);
+  assert.match(js, /setAttribute\("aria-label", isStopping \? "停止生成" : "发送"\)/);
+  assert.match(styles, /\.send-btn\.is-stop/);
+  assert.match(styles, /\.message-edit-btn/);
+});
+
+test("request failures replace the original assistant bubble instead of adding another error bubble", () => {
+  const js = appJs();
+
+  assert.match(js, /function setAssistantFailure\(node, text\)/);
+  assert.match(js, /node\.classList\.remove\("assistant", "thinking"\)/);
+  assert.match(js, /node\.classList\.add\("error"\)/);
+  assert.match(js, /setAssistantFailure\(assistant, error\.message \|\| "请求失败"\)/);
+  assert.match(js, /catch \(error\) \{\s*if \(isAbortError\(error\) \|\| signal\?\.aborted\)/);
+  assert.doesNotMatch(js, /catch \(error\) \{\s*if \(!isAbortError\(error\)\) showInlineError\(error\.message\);\s*\}/);
+  assert.doesNotMatch(js, /addTriageAgentMessage\("agent", error\.message, "请求失败"\)/);
+});
+
+test("message copy controls are icon-only and align by message side", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function copyIconSvg/);
+  assert.match(js, /aria-label="复制消息"/);
+  assert.match(js, /title="复制消息"/);
+  assert.match(js, /copyIconSvg\(\)/);
+  assert.doesNotMatch(js, />复制<\/button>/);
+  assert.doesNotMatch(js, /button\.textContent = "已复制"/);
+  assert.match(js, /button\.setAttribute\("aria-label", "已复制"\)/);
+  assert.match(js, /button\.classList\.add\("is-copied"\)/);
+  assert.match(styles, /\.message\.user \.message-tools\s*\{[^}]*justify-content: flex-end;/s);
+  assert.match(styles, /\.message\.assistant \.message-tools,\s*\n\s*\.message\.error \.message-tools\s*\{[^}]*justify-content: flex-start;/s);
+  assert.match(styles, /\.tool-btn svg/);
+});
+
+test("mobile chat keeps user avatar on the right side of user messages", () => {
+  const styles = stylesCss();
+  const mobile = styles.match(/@media \(max-width: 744px\)[\s\S]*?\n    \}/)?.[0] || "";
+
+  assert.match(mobile, /\.message\s*\{[\s\S]*grid-template-columns: 32px minmax\(0, 1fr\);/);
+  assert.match(mobile, /\.message\.user\s*\{[\s\S]*grid-template-columns: minmax\(0, 1fr\) 32px;/);
+  assert.match(mobile, /\.message\.user \.message-avatar\s*\{[\s\S]*grid-column: 2;/);
+  assert.match(mobile, /\.message\.user \.message-body\s*\{[\s\S]*grid-column: 1;/);
+  assert.doesNotMatch(mobile, /\.message,\s*\n\s*\.message\.user\s*\{[\s\S]*grid-template-columns: 32px minmax\(0, 1fr\);/);
 });
 
 test("web UI loads persistent per-user history and restores selected Q&A", () => {
@@ -280,26 +665,39 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /state\.historyThreads = result\.threads \|\| groupClientHistory\(state\.messages\)/);
   assert.match(js, /function openHistoryThread/);
   assert.match(js, /function deleteHistoryThread/);
+  assert.match(js, /function toggleHistoryPin/);
+  assert.match(js, /class="history-pin"/);
   assert.match(js, /class="history-open"/);
   assert.match(js, /class="history-delete"/);
+  assert.match(js, /toggleHistoryPin\(thread, event\.currentTarget\)/);
   assert.match(js, />删除<\/button>/);
   assert.match(js, /openHistoryThread\(thread\)/);
   assert.match(js, /deleteHistoryThread\(thread, event\.currentTarget\)/);
+  assert.match(js, /api\("\/api\/history\/" \+ encodeURIComponent\(thread\.id\) \+ "\/pin"/);
+  assert.match(js, /body: JSON\.stringify\(\{ pinned: !thread\.pinned \}\)/);
   assert.match(js, /api\("\/api\/history\/" \+ encodeURIComponent\(thread\.id\)/);
   assert.match(js, /method: "DELETE"/);
   assert.match(js, /dataset\.confirming/);
   assert.match(js, /threadId: state\.currentThreadId/);
   assert.match(js, /addMessage\("user", item\.question, "user"\)/);
-  assert.match(js, /addRating\(assistant, item\)/);
-  assert.match(js, /renderQaSuggestion\(assistant, item, item\.qaSuggestion\)/);
+  assert.match(js, /attachAssistantActions\(assistant, item, \{ skipKnowledgeTools: item\.mode === "triage" \}\)/);
   assert.match(styles, /\.history-open/);
+  assert.match(styles, /\.history-pin/);
   assert.match(styles, /\.history-delete/);
-  assert.match(styles, /background:\s*rgba\(181,51,51,\.08\)/);
-  assert.match(styles, /color:\s*var\(--crimson\)/);
+  const defaultDelete = styles.match(/\.history-delete\s*\{[\s\S]*?\n    \}/)?.[0] || "";
+  const hoverDelete = styles.match(/\.history-delete:hover\s*\{[\s\S]*?\n    \}/)?.[0] || "";
+  const rowHoverDelete = styles.match(/\.history-row:hover \.history-delete\s*\{[\s\S]*?\n    \}/)?.[0] || "";
+  assert.match(defaultDelete, /opacity:\s*0/);
+  assert.match(defaultDelete, /pointer-events:\s*none/);
+  assert.doesNotMatch(defaultDelete, /var\(--crimson\)/);
+  assert.match(rowHoverDelete, /opacity:\s*1/);
+  assert.match(rowHoverDelete, /pointer-events:\s*auto/);
+  assert.match(hoverDelete, /color:\s*var\(--crimson\)/);
   assert.match(styles, /\.history-delete\.is-confirming/);
 });
 
 test("theme uses terracotta for committed primary actions without dominating surfaces", () => {
+  const html = indexHtml();
   const styles = stylesCss();
 
   assert.match(styles, /--bg:\s*#f5f4ed/);
@@ -309,22 +707,31 @@ test("theme uses terracotta for committed primary actions without dominating sur
   assert.match(styles, /--accent-2:\s*#d97757/);
   assert.match(styles, /--ring-color:\s*#d1cfc5/);
   assert.match(styles, /--terracotta:\s*#c96442/);
+  assert.match(styles, /--focus:\s*#c96442/);
+  assert.doesNotMatch(styles, /rgba\(56,\s*152,\s*236/);
+  assert.match(styles, /button:focus-visible,[\s\S]*outline: 3px solid rgba\(201,\s*100,\s*66,\s*\.24\);/);
+  assert.match(styles, /\.bridge-field input:focus,[\s\S]*border-color: var\(--focus\);[\s\S]*box-shadow: 0 0 0 3px rgba\(201,100,66,\.16\);/);
   assert.match(styles, /\.app-shell\s*\{[^}]*background: var\(--bg\);/s);
   assert.match(styles, /\.sidebar\s*\{[^}]*background: rgba\(250,249,245,\.9\);/s);
   assert.match(styles, /\.topbar\s*\{[^}]*background: rgba\(245,244,237,\.82\);/s);
   assert.match(styles, /\.composer\s*\{[^}]*width: min\(100%, var\(--composer-max\)\);/s);
   assert.match(styles, /--composer-max:\s*840px/);
   assert.match(styles, /@media \(min-width: 1440px\)[\s\S]*\.thread\s*\{[\s\S]*width: min\(100%, 850px\);[\s\S]*--composer-max:\s*840px/s);
-  assert.match(styles, /\.model-badge\s*\{[^}]*rgba\(201,100,66,\.12\)/s);
   assert.match(styles, /\.new-chat\s*\{[^}]*background: var\(--near-black\);/s);
   assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--terracotta\);/s);
-  assert.match(styles, /\.share-btn\s*\{[^}]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.qa-confirm-yes\s*\{[^}]*background: var\(--terracotta\);/s);
-  assert.match(styles, /\.triage-send-btn\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.doesNotMatch(styles, /\.triage-send-btn/);
   assert.match(styles, /#triageReloadBtn,[\s\S]*#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{[\s\S]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.backup-schedule-toggle input:checked \+ \.switch-ui\s*\{[^}]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
   assert.match(styles, /\.welcome-mark\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.avatar\s*\{[^}]*background: var\(--terracotta\);[^}]*color: var\(--ivory\);/s);
+  assert.match(styles, /\.account-avatar/);
+  assert.match(html, /src="\/assets\/bridge-logo\.png"/);
+  assert.match(html, /class="brand-logo"/);
+  assert.match(html, /class="welcome-logo"/);
+  assert.doesNotMatch(html, /class="claude-crab"/);
+  assert.doesNotMatch(styles, /\.claude-crab/);
   assert.doesNotMatch(styles, /--claude-orange/);
   assert.doesNotMatch(styles, /linear-gradient\(135deg, var\(--claude-orange\)/);
   assert.doesNotMatch(styles, /#b85f3d/);

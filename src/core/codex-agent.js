@@ -27,10 +27,26 @@ export async function askWithCodexAgent({ app, settings, scope, question, contex
     onEvent,
     signal,
   });
+  const answer = String(result?.answer || "").trim() || "知识库中未找到充分依据。";
+  const resultSources = Array.isArray(result?.sources) ? result.sources : [];
+  const candidateSources = [...resultSources, ...sourcePaths].filter(Boolean);
 
   return {
-    answer: String(result?.answer || "").trim() || "知识库中未找到充分依据。",
-    sources: Array.isArray(result?.sources) ? result.sources : sourcePaths,
+    answer,
+    sources: extractCitedSources(answer, candidateSources),
     provider: "codex-ai-agent",
   };
+}
+
+export function extractCitedSources(answer, sources = []) {
+  const text = String(answer || "");
+  const seen = new Set();
+  return sources
+    .map((source) => String(source || "").trim())
+    .filter(Boolean)
+    .filter((source) => {
+      if (seen.has(source)) return false;
+      seen.add(source);
+      return text.includes(source) || text.includes(source.split("/").pop());
+    });
 }

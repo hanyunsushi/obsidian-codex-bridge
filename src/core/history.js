@@ -8,16 +8,20 @@ export function listUserMessages({ state, settings, user, limit = 50 }) {
 
 export function listUserThreads({ state, settings, user, limit = 50 }) {
   const groups = new Map();
+  const pins = state.historyPins?.[user?.id] || {};
   for (const message of listVisibleUserMessages({ state, settings, user })) {
     const id = normalizeThreadId(message.threadId) || `legacy_${message.id}`;
-    const group = groups.get(id) || { id, messages: [] };
+    const group = groups.get(id) || { id, messages: [], pinnedAt: pins[id] || null };
     group.messages.push(message);
     groups.set(id, group);
   }
 
   return [...groups.values()]
     .map((group) => summarizeThread(group))
-    .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))
+    .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || "");
+    })
     .slice(0, limit);
 }
 
@@ -50,5 +54,8 @@ function summarizeThread(group) {
     updatedAt: last.updatedAt || last.createdAt || first.createdAt || "",
     messageCount: messages.length,
     messages,
+    mode: first.mode || last.mode || "chat",
+    pinned: Boolean(group.pinnedAt),
+    pinnedAt: group.pinnedAt || null,
   };
 }

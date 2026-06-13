@@ -87,6 +87,15 @@ export async function logoutWithSub2({ baseUrl, refreshToken, fetchImpl }) {
   });
 }
 
+export async function verifySub2SSOTicket({ baseUrl, ticket, fetchImpl }) {
+  return requestSub2({
+    baseUrl,
+    path: "/auth/creepee-sso/verify",
+    body: { ticket: normalizeText(ticket) },
+    fetchImpl,
+  });
+}
+
 export function normalizeSub2BaseUrl(baseUrl) {
   const text = String(baseUrl || DEFAULT_SUB2_BASE_URL).trim().replace(/\/+$/, "");
   if (!text) return DEFAULT_SUB2_BASE_URL;

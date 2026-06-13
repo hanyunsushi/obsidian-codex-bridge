@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, mergeSettings } from "../src/core/config.js";
 import { computeComplexity, isQaEligible } from "../src/core/complexity.js";
 import { buildQaSuggestion, isKnowledgeGapMessage } from "../src/core/qa-suggestion.js";
 import { resolveScope } from "../src/core/scope.js";
+import { listUserThreads } from "../src/core/history.js";
 import { recordUserRating, weightedAverage } from "../src/core/trust.js";
 import { searchMarkdownScope } from "../src/core/search.js";
 
@@ -74,8 +75,10 @@ test("short factual answers do not become QA even with high rating", () => {
   assert.equal(isQaEligible({ stars: 5, complexity, settings }), false);
 });
 
-test("QA suggestions appear for any unrated knowledge-gap answer", () => {
+test("QA suggestions appear for substantive unrated knowledge-gap answers", () => {
   const eligibleGap = {
+    question: "这个流程怎么走？",
+    answer: "需要按制度先判断采购类型，再确认金额阈值和审批路径。",
     sources: [],
     complexity: 0,
     qaFile: null,
@@ -104,6 +107,30 @@ test("QA suggestions appear for any unrated knowledge-gap answer", () => {
   });
 });
 
+test("QA suggestions reject greetings and low-information chat", () => {
+  const greeting = {
+    question: "你好",
+    answer: "你好，有什么可以帮你？",
+    sources: [],
+    qaFile: null,
+  };
+  const emptyAnswer = {
+    question: "这个流程怎么走？",
+    answer: "不知道。",
+    sources: [],
+    qaFile: null,
+  };
+
+  assert.equal(isKnowledgeGapMessage(greeting), true);
+  assert.deepEqual(buildQaSuggestion({ message: greeting }), {
+    knowledgeGap: true,
+    canConfirm: false,
+    dismissed: false,
+    reason: "not_substantive",
+  });
+  assert.equal(buildQaSuggestion({ message: emptyAnswer }).canConfirm, false);
+});
+
 test("user trust drops when ratings are repeatedly far from the weighted average", () => {
   const settings = DEFAULT_SETTINGS;
   const state = { users: {} };
@@ -123,4 +150,44 @@ test("weightedAverage respects rating weights", () => {
     ]),
     4.2,
   );
+});
+
+test("listUserThreads sorts pinned conversations before recently updated unpinned ones", () => {
+  const user = { id: "u1" };
+  const settings = mergeSettings({ scopes: [{ id: "xinsha", label: "新沙", path: "新沙营销知识库" }] });
+  const state = {
+    users: { u1: user },
+    userPermissions: {},
+    historyPins: {
+      u1: { thread_old: "2026-06-12T10:00:00.000Z" },
+    },
+    messages: {
+      old: {
+        id: "old",
+        threadId: "thread_old",
+        userId: "u1",
+        scopeId: "xinsha",
+        question: "旧置顶",
+        answer: "旧回答",
+        createdAt: "2026-06-10T10:00:00.000Z",
+      },
+      fresh: {
+        id: "fresh",
+        threadId: "thread_fresh",
+        userId: "u1",
+        scopeId: "xinsha",
+        question: "新未置顶",
+        answer: "新回答",
+        createdAt: "2026-06-12T09:00:00.000Z",
+      },
+    },
+  };
+
+  const threads = listUserThreads({ state, settings, user });
+
+  assert.equal(threads[0].id, "thread_old");
+  assert.equal(threads[0].pinned, true);
+  assert.equal(threads[0].pinnedAt, "2026-06-12T10:00:00.000Z");
+  assert.equal(threads[1].id, "thread_fresh");
+  assert.equal(threads[1].pinned, false);
 });

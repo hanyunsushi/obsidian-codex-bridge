@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginWithSub2, registerWithSub2 } from "../src/core/sub2-auth.js";
+import { loginWithSub2, registerWithSub2, verifySub2SSOTicket } from "../src/core/sub2-auth.js";
 
 test("loginWithSub2 calls the Sub2 auth API and unwraps the standard response envelope", async () => {
   const calls = [];
@@ -96,4 +96,36 @@ test("loginWithSub2 surfaces Sub2 2FA challenges for the UI", async () => {
 
   assert.equal(result.requires_2fa, true);
   assert.equal(result.temp_token, "temp-token");
+});
+
+test("verifySub2SSOTicket consumes a Sub2 SSO ticket and returns only the user snapshot", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return new Response(JSON.stringify({
+      code: 0,
+      message: "success",
+      data: {
+        user: {
+          id: 7,
+          username: "hinaw",
+          email: "hinaw@local",
+          role: "admin",
+          status: "active",
+        },
+      },
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  const result = await verifySub2SSOTicket({
+    baseUrl: "http://127.0.0.1:8080",
+    ticket: " cpsso_ticket ",
+    fetchImpl,
+  });
+
+  assert.equal(calls[0].url, "http://127.0.0.1:8080/api/v1/auth/creepee-sso/verify");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { ticket: "cpsso_ticket" });
+  assert.equal(result.user.email, "hinaw@local");
+  assert.equal(result.access_token, undefined);
+  assert.equal(result.refresh_token, undefined);
 });

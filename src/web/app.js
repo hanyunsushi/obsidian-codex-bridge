@@ -12,6 +12,9 @@ const state = {
   messages: [],
   historyThreads: [],
   currentThreadId: null,
+  selectedMode: "chat",
+  currentThreadMode: "chat",
+  threadLocked: false,
   triageRecords: [],
   adminUsers: [],
   adminScopes: [],
@@ -213,12 +216,27 @@ const CLAUDE_THINKING_VERBS = Object.freeze([
 
 let activeThoughtTimer = null;
 let lastThinkingVerb = "";
+let lastCcdLogoThinkingState = "";
+const CCD_LOGO_THINKING_STATES = Object.freeze([
+  "thinking",
+  "waiting",
+  "tickle",
+  "orbiting",
+  "writing",
+  "shimmer",
+  "entrance",
+  "exit",
+]);
+let ccdLogoThinkingPromise = null;
+let pendingChatAbortController = null;
+
 
 const els = {
   appShell: document.getElementById("appShell"),
   chatView: document.getElementById("chatView"),
   scopePanel: document.getElementById("scopePanel"),
   qaPanel: document.getElementById("qaPanel"),
+  systemPanel: document.getElementById("systemPanel"),
   triagePanel: document.getElementById("triagePanel"),
   accountsPanel: document.getElementById("accountsPanel"),
   backupPanel: document.getElementById("backupPanel"),
@@ -227,9 +245,6 @@ const els = {
   collapseBtn: document.getElementById("collapseBtn"),
   openDrawerBtn: document.getElementById("openDrawerBtn"),
   closeDrawerBtn: document.getElementById("closeDrawerBtn"),
-  modelTrigger: document.getElementById("modelTrigger"),
-  modelMenu: document.getElementById("modelMenu"),
-  currentModel: document.getElementById("currentModel"),
   accountBtn: document.getElementById("accountBtn"),
   sidebarFooter: document.getElementById("sidebarFooter"),
   accountMenu: document.getElementById("accountMenu"),
@@ -237,6 +252,16 @@ const els = {
   sendBtn: document.getElementById("sendBtn"),
   composerForm: document.getElementById("composerForm"),
   composerNote: document.getElementById("composerNote"),
+  scopePopupBtn: document.getElementById("scopePopupBtn"),
+  scopePopupLabel: document.getElementById("scopePopupLabel"),
+  scopePopup: document.getElementById("scopePopup"),
+  scopePopupList: document.getElementById("scopePopupList"),
+  scopePopupHint: document.getElementById("scopePopupHint"),
+  chatModeBtn: document.getElementById("chatModeBtn"),
+  chatModeLabel: document.getElementById("chatModeLabel"),
+  modePopup: document.getElementById("modePopup"),
+  modePopupList: document.getElementById("modePopupList"),
+  modePopupHint: document.getElementById("modePopupHint"),
   thread: document.getElementById("thread"),
   messages: document.getElementById("messages"),
   historyList: document.getElementById("historyList"),
@@ -246,25 +271,18 @@ const els = {
   serviceStatus: document.getElementById("serviceStatus"),
   statusUser: document.getElementById("statusUser"),
   qaCount: document.getElementById("qaCount"),
-  scopeFocusBtn: document.getElementById("scopeFocusBtn"),
-  stateBtn: document.getElementById("stateBtn"),
-  policyBtn: document.getElementById("policyBtn"),
-  policyMenu: document.getElementById("policyMenu"),
   toastRegion: document.getElementById("toastRegion"),
-  shareBtn: document.getElementById("shareBtn"),
   scope: document.getElementById("scope"),
+  scopeChangeNotice: document.getElementById("scopeChangeNotice"),
   scopeHint: document.getElementById("scopeHint"),
   token: document.getElementById("token"),
   reload: document.getElementById("reload"),
   qaPanelCount: document.getElementById("qaPanelCount"),
   qaList: document.getElementById("qaList"),
-  triageAgentForm: document.getElementById("triageAgentForm"),
-  triageAgentInput: document.getElementById("triageAgentInput"),
-  triageAgentSend: document.getElementById("triageAgentSend"),
-  triageAgentThread: document.getElementById("triageAgentThread"),
-  triageStatus: document.getElementById("triageStatus"),
   triageList: document.getElementById("triageList"),
   triageReloadBtn: document.getElementById("triageReloadBtn"),
+  triageStatusFilter: document.getElementById("triageStatusFilter"),
+  triageSearch: document.getElementById("triageSearch"),
   accountsList: document.getElementById("accountsList"),
   accountsReloadBtn: document.getElementById("accountsReloadBtn"),
   backupForm: document.getElementById("backupForm"),
@@ -321,13 +339,19 @@ function headers({ json = true } = {}) {
 async function api(path, options = {}) {
   const res = await fetch(path, {
     ...options,
+    signal: options.signal,
     headers: {
       ...headers(),
       ...(options.headers || {}),
     },
   });
   const payload = await readJsonResponse(res);
-  if (!res.ok) throw new Error(payload.error || res.statusText);
+  if (!res.ok) {
+    const error = new Error(payload.error || res.statusText);
+    error.status = res.status;
+    error.payload = payload;
+    throw error;
+  }
   return payload;
 }
 
@@ -352,16 +376,15 @@ function closeDrawer() {
 }
 
 function closeMenus() {
-  els.modelMenu.classList.remove("open");
   els.accountMenu.classList.remove("open");
-  els.modelTrigger.setAttribute("aria-expanded", "false");
-  els.policyMenu.hidden = true;
-  els.policyBtn.setAttribute("aria-expanded", "false");
+  closeScopePopup();
+  closeModePopup();
 }
 
 function setActiveNav(view) {
+  const activeView = view === "scope" || view === "qa" || view === "accounts" || view === "backup" ? "system" : view;
   document.querySelectorAll(".nav-item").forEach((item) => {
-    item.classList.toggle("active", item.dataset.view === view);
+    item.classList.toggle("active", item.dataset.view === activeView);
   });
 }
 
@@ -371,13 +394,14 @@ function isCurrentUserAdmin() {
 }
 
 function setRoute(view) {
-  let next = view === "scope" || view === "qa" || view === "triage" || view === "accounts" || view === "backup" ? view : "chat";
-  if ((next === "accounts" || next === "backup") && !isCurrentUserAdmin()) next = "chat";
+  let next = view === "scope" || view === "qa" || view === "system" || view === "triage" || view === "accounts" || view === "backup" ? view : "chat";
+  if ((next === "system" || next === "scope" || next === "qa" || next === "accounts" || next === "backup") && !isCurrentUserAdmin()) next = "chat";
   state.route = next;
   setActiveNav(next);
   els.chatView.hidden = next !== "chat";
   els.scopePanel.hidden = next !== "scope";
   els.qaPanel.hidden = next !== "qa";
+  els.systemPanel.hidden = next !== "system";
   els.triagePanel.hidden = next !== "triage";
   els.accountsPanel.hidden = next !== "accounts";
   els.backupPanel.hidden = next !== "backup";
@@ -386,6 +410,8 @@ function setRoute(view) {
     els.topTitle.textContent = "知识范围";
   } else if (next === "qa") {
     els.topTitle.textContent = "QA 沉淀";
+  } else if (next === "system") {
+    els.topTitle.textContent = "系统设置";
   } else if (next === "triage") {
     els.topTitle.textContent = "Knowledge Triage";
   } else if (next === "accounts") {
@@ -397,9 +423,27 @@ function setRoute(view) {
   }
 }
 
+async function navigateTo(view) {
+  if (view === "scope") setRoute("scope");
+  else setRoute(view);
+  closeDrawer();
+  if (view === "chat") {
+    els.promptInput.focus();
+  } else if (view === "scope") {
+    els.scope.focus();
+  } else if (view === "qa") {
+    await loadPublicState();
+    await loadTriageRecords();
+  } else if (view === "triage") {
+    await loadTriageRecords();
+  } else if (view === "accounts") {
+    await loadAccounts();
+  } else if (view === "backup") {
+    await loadBackupSettings();
+  }
+}
+
 function setStatus(text, kind = "") {
-  els.currentModel.textContent = text;
-  els.currentModel.className = "model-name" + (kind ? " bridge-" + kind : "");
   els.serviceStatus.textContent = text;
   els.serviceStatus.className = kind ? "bridge-" + kind : "";
 }
@@ -413,6 +457,58 @@ function pickClaudeThinkingVerb() {
   }
   lastThinkingVerb = next;
   return next;
+}
+
+function loadCcdLogoThinkingAnimations() {
+  if (!ccdLogoThinkingPromise) {
+    ccdLogoThinkingPromise = import("/assets/ccd-logo-thinking.js").then((module) => {
+      const animations = module.i?.animations || module.a?.animations || module.animations;
+      if (!animations?.thinking) throw new Error("Claude Code thinking animation is missing.");
+      return animations;
+    }).catch((error) => {
+      ccdLogoThinkingPromise = null;
+      throw error;
+    });
+  }
+  return ccdLogoThinkingPromise;
+}
+
+function pickCcdLogoThinkingState() {
+  let next = CCD_LOGO_THINKING_STATES[Math.floor(Math.random() * CCD_LOGO_THINKING_STATES.length)] || "thinking";
+  if (next === lastCcdLogoThinkingState && CCD_LOGO_THINKING_STATES.length > 1) {
+    const index = (CCD_LOGO_THINKING_STATES.indexOf(next) + 3) % CCD_LOGO_THINKING_STATES.length;
+    next = CCD_LOGO_THINKING_STATES[index];
+  }
+  lastCcdLogoThinkingState = next;
+  return next;
+}
+
+function createCcdThinkingObject(extraClass = "") {
+  const node = document.createElement("div");
+  node.className = "ccd-thinking-object ccd-logo-thinking-object" + (extraClass ? " " + extraClass : "");
+  node.setAttribute("aria-hidden", "true");
+  const state = pickCcdLogoThinkingState();
+  node.dataset.thinkingState = state;
+  node.style.setProperty("--ccd-thinking-frames", "9");
+  node.style.setProperty("--ccd-thinking-duration", "810ms");
+  node.style.setProperty("--ccd-thinking-end", "-88.888889%");
+  loadCcdLogoThinkingAnimations().then((animations) => {
+    if (!node.isConnected) return;
+    const animation = animations?.[state] || animations?.thinking;
+    const frameCount = Number(animation.frameCount) || 9;
+    const speed = Number(animation.speed) || 90;
+    const frames = document.createElement("div");
+    frames.className = "ccd-thinking-frames";
+    frames.innerHTML = animation.svg;
+    node.style.aspectRatio = String(animation.width || 100) + " / " + String(animation.height || 100);
+    node.style.setProperty("--ccd-thinking-frames", String(frameCount));
+    node.style.setProperty("--ccd-thinking-duration", String(frameCount * speed) + "ms");
+    node.style.setProperty("--ccd-thinking-end", "-" + String(((frameCount - 1) * 100 / frameCount).toFixed(6)) + "%");
+    node.replaceChildren(frames);
+  }).catch(() => {
+    node.classList.add("is-unavailable");
+  });
+  return node;
 }
 
 function setThinkingMicrocopy(node, verb = pickClaudeThinkingVerb()) {
@@ -474,7 +570,6 @@ async function loadSettings() {
 
 function renderScopeOptions() {
   els.scope.innerHTML = "";
-  els.modelMenu.innerHTML = "";
 
   const scopes = visibleScopes();
   const previousScopeId = els.scope.value;
@@ -484,8 +579,8 @@ function renderScopeOptions() {
     option.value = "";
     option.textContent = "暂无可访问范围";
     els.scope.appendChild(option);
-    els.modelMenu.innerHTML = '<div class="model-empty">暂无可访问范围</div>';
     updateScopeHint();
+    renderScopePopup();
     return;
   }
 
@@ -495,24 +590,129 @@ function renderScopeOptions() {
     option.value = scope.id;
     option.textContent = scope.label || scope.id;
     els.scope.appendChild(option);
-
-    const menuOption = document.createElement("button");
-    menuOption.type = "button";
-    menuOption.className = "model-option";
-    menuOption.dataset.scopeId = scope.id;
-    menuOption.innerHTML = '<strong></strong><span class="model-badge">范围</span><p></p>';
-    menuOption.querySelector("strong").textContent = scope.label || scope.id;
-    menuOption.querySelector("p").textContent = scope.description || scope.path || "";
-    menuOption.addEventListener("click", () => {
-      els.scope.value = scope.id;
-      updateScopeHint();
-      closeMenus();
-    });
-    els.modelMenu.appendChild(menuOption);
   }
 
   els.scope.value = scopes.some((scope) => scope.id === previousScopeId) ? previousScopeId : scopes[0].id;
   updateScopeHint();
+  renderScopePopup();
+}
+
+function currentScope() {
+  return state.settings?.scopes.find((item) => item.id === els.scope.value);
+}
+
+function folderIconSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v8A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+}
+
+function renderScopePopup() {
+  if (!els.scopePopupList || !els.scopePopupLabel) return;
+  const scopes = visibleScopes();
+  const activeId = els.scope.value;
+  els.scopePopupList.innerHTML = "";
+
+  if (!scopes.length) {
+    els.scopePopupLabel.textContent = "无可用范围";
+    if (els.scopePopupHint) els.scopePopupHint.textContent = state.user ? "当前账号暂无可访问知识范围。" : "登录后显示可访问范围。";
+    const empty = document.createElement("div");
+    empty.className = "scope-popup-empty";
+    empty.textContent = state.user ? "当前账号暂无可访问知识范围，请联系管理员。" : "请先登录 Creeperxco 账号。";
+    els.scopePopupList.appendChild(empty);
+    return;
+  }
+
+  const active = scopes.find((scope) => scope.id === activeId) || scopes[0];
+  els.scopePopupLabel.textContent = active.label || active.id;
+  if (els.scopePopupHint) els.scopePopupHint.textContent = active.description || active.path || "选择后用于后续提问。";
+
+  for (const scope of scopes) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "scope-option";
+    button.classList.toggle("active", scope.id === activeId);
+    button.setAttribute("aria-pressed", scope.id === activeId ? "true" : "false");
+    button.innerHTML = '<span class="scope-option-icon">' + folderIconSvg() + '</span><span><strong></strong><small></small></span>';
+    button.querySelector("strong").textContent = scope.label || scope.id;
+    button.querySelector("small").textContent = scope.description || scope.path || scope.id;
+    button.addEventListener("click", () => handleScopeSelect(scope.id));
+    els.scopePopupList.appendChild(button);
+  }
+}
+
+function closeScopePopup() {
+  if (!els.scopePopup || !els.scopePopupBtn) return;
+  els.scopePopup.hidden = true;
+  els.scopePopupBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleScopePopup(event) {
+  event?.stopPropagation();
+  if (!els.scopePopup || !els.scopePopupBtn) return;
+  const willOpen = els.scopePopup.hidden;
+  els.accountMenu.classList.remove("open");
+  els.scopePopup.hidden = !willOpen;
+  els.scopePopupBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  if (willOpen) renderScopePopup();
+}
+
+function handleScopeSelect(scopeId) {
+  if (!scopeId || els.scope.disabled) return;
+  els.scope.value = scopeId;
+  handleScopeChange();
+  closeScopePopup();
+}
+
+function modeLabel(mode) {
+  return mode === "triage" ? "Creepee" : "常规";
+}
+
+function closeModePopup() {
+  if (!els.modePopup || !els.chatModeBtn) return;
+  els.modePopup.hidden = true;
+  els.chatModeBtn.setAttribute("aria-expanded", "false");
+}
+
+function renderModePopup() {
+  if (!els.modePopupList || !els.chatModeLabel) return;
+  const locked = state.threadLocked;
+  els.chatModeLabel.textContent = modeLabel(state.currentThreadMode || state.selectedMode);
+  els.chatModeBtn.classList.toggle("is-locked", locked);
+  els.chatModeBtn.disabled = locked;
+  if (els.modePopupHint) els.modePopupHint.textContent = locked ? "当前对话已锁定模式，新建对话后可切换。" : "只可在新对话发送前切换。";
+  els.modePopupList.querySelectorAll("[data-mode-option]").forEach((button) => {
+    const mode = button.dataset.modeOption === "triage" ? "triage" : "chat";
+    const active = mode === state.selectedMode;
+    button.classList.toggle("active", active);
+    button.disabled = locked;
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function toggleModePopup(event) {
+  event?.stopPropagation();
+  if (!els.modePopup || !els.chatModeBtn || state.threadLocked) return;
+  const willOpen = els.modePopup.hidden;
+  els.accountMenu.classList.remove("open");
+  closeScopePopup();
+  els.modePopup.hidden = !willOpen;
+  els.chatModeBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  if (willOpen) renderModePopup();
+}
+
+function setSelectedMode(mode) {
+  if (state.threadLocked) return;
+  state.selectedMode = mode === "triage" ? "triage" : "chat";
+  state.currentThreadMode = state.selectedMode;
+  renderModePopup();
+  updateSendState();
+  closeModePopup();
+}
+
+function lockConversationMode(mode = state.selectedMode) {
+  state.currentThreadMode = mode === "triage" ? "triage" : "chat";
+  state.selectedMode = state.currentThreadMode;
+  state.threadLocked = true;
+  renderModePopup();
 }
 
 function visibleScopes() {
@@ -533,10 +733,30 @@ async function loadPublicState() {
 }
 
 function renderPublicState() {
-  const qaRecords = state.publicState?.qaRecords || [];
+  const qaRecords = qaPanelRecords();
   els.qaCount.textContent = qaRecords.length + " 条";
   els.qaPanelCount.textContent = qaRecords.length + " 条";
   renderQaList(qaRecords);
+}
+
+function qaPanelRecords() {
+  const legacy = (state.publicState?.qaRecords || []).map((record) => ({
+    ...record,
+    displayQuestion: record.question || "未命名问题",
+    displayAnswer: record.answer || "",
+    displayStatus: record.qaFile ? "旧 QA 文件" : "待沉淀",
+    displayCreatedAt: record.createdAt || "",
+  }));
+  const qaTriage = (state.triageRecords || [])
+    .filter((record) => record.sourceType === "qa")
+    .map((record) => ({
+      ...record,
+      displayQuestion: record.qaMeta?.question || firstContentLine(record.content) || "未命名问题",
+      displayAnswer: record.qaMeta?.answer || record.content || "",
+      displayStatus: qaTriageStatus(record),
+      displayCreatedAt: record.createdAt || "",
+    }));
+  return [...legacy, ...qaTriage].sort((a, b) => String(a.displayCreatedAt || "").localeCompare(String(b.displayCreatedAt || "")));
 }
 
 function renderQaList(records) {
@@ -549,26 +769,43 @@ function renderQaList(records) {
     const item = document.createElement("article");
     item.className = "qa-item";
     item.innerHTML = '<strong></strong><p></p><div class="qa-meta"></div>';
-    item.querySelector("strong").textContent = record.question || "未命名问题";
-    item.querySelector("p").textContent = record.answer || "";
+    item.querySelector("strong").textContent = record.displayQuestion || record.question || "未命名问题";
+    item.querySelector("p").textContent = record.displayAnswer || record.answer || "";
     item.querySelector(".qa-meta").textContent = [
       record.scopeId || "scope",
-      record.qaFile ? "已写入 QA" : "待沉淀",
+      record.displayStatus || (record.qaFile ? "旧 QA 文件" : "待沉淀"),
       record.risk ? "风险：" + record.risk : "",
     ].filter(Boolean).join(" · ");
     els.qaList.appendChild(item);
   }
 }
 
+function firstContentLine(content) {
+  return String(content || "").split("\\n").map((line) => line.replace(/^Q:\\s*/, "").trim()).find(Boolean) || "";
+}
+
+function qaTriageStatus(record) {
+  if (record.status === "written") return "已写入 inbox";
+  if (record.status === "pending_write") return "待管理员确认";
+  if (record.status === "pending_promotion") return "待确认晋升";
+  if (record.status === "promoted") return "已晋升";
+  if (record.status === "rejected") return "已驳回";
+  if (record.status === "withdrawn") return "已撤回";
+  if (record.status === "deleted") return "已删除";
+  return triageStatusLabel(record.status);
+}
+
 async function loadTriageRecords() {
   if (!state.user) {
     state.triageRecords = [];
     renderTriageList();
+    renderPublicState();
     return;
   }
   const result = await api("/api/triage/records");
   state.triageRecords = result.records || [];
   renderTriageList();
+  renderPublicState();
 }
 
 function renderTriageList() {
@@ -576,21 +813,27 @@ function renderTriageList() {
     els.triageList.innerHTML = '<div class="qa-empty">请先登录 Creeperxco 账号。</div>';
     return;
   }
+  const records = filteredTriageRecords();
   if (!state.triageRecords.length) {
     els.triageList.innerHTML = '<div class="qa-empty">暂无 triage 记录。</div>';
     return;
   }
+  if (!records.length) {
+    els.triageList.innerHTML = '<div class="qa-empty">当前筛选条件下暂无记录。</div>';
+    return;
+  }
   els.triageList.innerHTML = "";
-  for (const record of state.triageRecords) {
+  for (const record of records) {
     const item = document.createElement("article");
     item.className = "triage-item";
     item.dataset.recordId = record.id;
-    item.innerHTML = '<div class="triage-head"><div><strong></strong><span></span></div><b></b></div><p></p><div class="triage-meta"></div><div class="triage-promote"><input class="triage-target" placeholder="正式文档路径，如 制度/某文档.md"><button class="bridge-full-btn secondary compact-action promote-triage" type="button">申请晋升</button></div><div class="triage-actions"></div>';
+    item.innerHTML = '<div class="triage-head"><div><strong></strong><span></span></div><b></b></div><p class="triage-content"></p><div class="triage-meta"></div><div class="triage-promote"><input class="triage-target" placeholder="正式文档路径，如 制度/某文档.md"><button class="bridge-full-btn secondary compact-action promote-triage" type="button">申请晋升</button></div><div class="triage-actions"></div>';
     item.querySelector("strong").textContent = record.tag || "#未分类";
     item.querySelector(".triage-head span").textContent = [record.userName || record.userId || "用户", record.scopeId || "scope"].join(" · ");
     item.querySelector(".triage-head b").textContent = triageStatusLabel(record.status);
     item.querySelector("p").textContent = record.content || "";
     item.querySelector(".triage-meta").textContent = [
+      record.sourceType === "qa" ? "QA 来源" : "",
       record.maturity || "raw",
       record.inboxFile ? "已写入 inbox" : "",
       record.promotionTarget ? "晋升：" + record.promotionTarget : "",
@@ -598,6 +841,14 @@ function renderTriageList() {
     ].filter(Boolean).join(" · ");
 
     const actions = item.querySelector(".triage-actions");
+    if (canEditTriage(record)) {
+      const edit = document.createElement("button");
+      edit.className = "bridge-full-btn secondary compact-action triage-edit";
+      edit.type = "button";
+      edit.textContent = "编辑";
+      edit.addEventListener("click", () => startTriageInlineEdit(record.id, item));
+      actions.appendChild(edit);
+    }
     if (isCurrentUserAdmin() && (record.status === "pending_write" || record.status === "pending_promotion")) {
       const confirm = document.createElement("button");
       confirm.className = "bridge-full-btn compact-action";
@@ -605,17 +856,81 @@ function renderTriageList() {
       confirm.textContent = record.status === "pending_write" ? "确认写入" : "确认晋升";
       confirm.addEventListener("click", () => confirmTriage(record.id, confirm));
       actions.appendChild(confirm);
+
+      const reject = document.createElement("button");
+      reject.className = "bridge-full-btn secondary compact-action triage-reject";
+      reject.type = "button";
+      reject.textContent = "驳回";
+      reject.addEventListener("click", () => rejectTriage(record.id, reject));
+      actions.appendChild(reject);
+    }
+    if (canWithdrawTriage(record)) {
+      const withdraw = document.createElement("button");
+      withdraw.className = "bridge-full-btn secondary compact-action triage-withdraw";
+      withdraw.type = "button";
+      withdraw.textContent = "撤回";
+      withdraw.addEventListener("click", () => withdrawTriage(record.id, withdraw));
+      actions.appendChild(withdraw);
+    }
+    if (isCurrentUserAdmin() && record.status !== "deleted") {
+      const remove = document.createElement("button");
+      remove.className = "bridge-full-btn secondary compact-action triage-delete";
+      remove.type = "button";
+      remove.textContent = "删除";
+      remove.addEventListener("click", () => deleteTriage(record.id, remove));
+      actions.appendChild(remove);
     }
 
     const promote = item.querySelector(".promote-triage");
     const target = item.querySelector(".triage-target");
-    const canPromote = record.status === "written";
+    const canPromote = record.status === "written" && canPromoteTriage(record);
     promote.disabled = !canPromote;
     target.disabled = !canPromote;
+    item.querySelector(".triage-promote").hidden = record.status !== "written";
     promote.textContent = isCurrentUserAdmin() ? "直接晋升" : "申请晋升";
     promote.addEventListener("click", () => promoteTriage(record.id, target.value, promote));
     els.triageList.appendChild(item);
   }
+}
+
+function filteredTriageRecords() {
+  const status = els.triageStatusFilter?.value || "active";
+  const query = String(els.triageSearch?.value || "").trim().toLowerCase();
+  const active = new Set(["pending_write", "written", "pending_promotion"]);
+  return state.triageRecords.filter((record) => {
+    const statusOk = status === "all" ? true : status === "active" ? active.has(record.status) : record.status === status;
+    if (!statusOk) return false;
+    if (!query) return true;
+    const haystack = [
+      record.content,
+      record.usage,
+      record.source,
+      record.tag,
+      record.maturity,
+      record.scopeId,
+      record.userName,
+      record.promotionTarget,
+    ].filter(Boolean).join("\\n").toLowerCase();
+    return haystack.includes(query);
+  });
+}
+
+function isOwnTriage(record) {
+  return state.user && record.userId === state.user.id;
+}
+
+function canEditTriage(record) {
+  if (record.status === "promoted" || record.status === "deleted") return false;
+  return isCurrentUserAdmin() || isOwnTriage(record);
+}
+
+function canWithdrawTriage(record) {
+  if (record.status !== "pending_write" && record.status !== "pending_promotion") return false;
+  return isCurrentUserAdmin() || isOwnTriage(record);
+}
+
+function canPromoteTriage(record) {
+  return isCurrentUserAdmin() || isOwnTriage(record);
 }
 
 function triageStatusLabel(status) {
@@ -623,24 +938,38 @@ function triageStatusLabel(status) {
   if (status === "written") return "已写入";
   if (status === "pending_promotion") return "待确认晋升";
   if (status === "promoted") return "已晋升";
+  if (status === "rejected") return "已驳回";
+  if (status === "withdrawn") return "已撤回";
+  if (status === "deleted") return "已删除";
   return "未知";
 }
 
 function updateScopeHint() {
-  const scope = state.settings?.scopes.find((item) => item.id === els.scope.value);
+  const scope = currentScope();
   if (!scope) {
     els.scopeHint.textContent = state.user ? "当前账号暂无可访问知识范围，请联系管理员。" : "登录后按账号权限显示可访问范围。";
-    els.currentModel.textContent = "无可用范围";
-    if (state.route === "chat") els.topTitle.textContent = "暂无可访问范围";
+    if (els.scopeChangeNotice) els.scopeChangeNotice.textContent = "当前没有可切换范围。";
+    if (els.scopePopupLabel) els.scopePopupLabel.textContent = "知识范围";
+    if (els.scopePopupHint) els.scopePopupHint.textContent = state.user ? "当前账号暂无可访问知识范围。" : "登录后显示可访问范围。";
+    if (state.route === "chat") els.topTitle.textContent = "Obsidian Codex Bridge";
     updateSendState();
     return;
   }
   els.scopeHint.textContent = scope.description || scope.path || "";
-  els.currentModel.textContent = scope.label || scope.id;
-  if (state.route === "chat") els.topTitle.textContent = "范围：" + (scope.label || scope.id);
-  document.querySelectorAll(".model-option").forEach((item) => {
-    item.classList.toggle("active", item.dataset.scopeId === scope.id);
-  });
+  if (els.scopeChangeNotice) els.scopeChangeNotice.textContent = "当前范围：" + (scope.label || scope.id);
+  if (els.scopePopupLabel) els.scopePopupLabel.textContent = scope.label || scope.id;
+  if (els.scopePopupHint) els.scopePopupHint.textContent = scope.description || scope.path || "选择后用于后续提问。";
+  if (state.route === "chat") els.topTitle.textContent = "Obsidian Codex Bridge";
+}
+
+function handleScopeChange() {
+  updateScopeHint();
+  renderScopePopup();
+  const scope = currentScope();
+  if (!scope) return;
+  const label = scope.label || scope.id;
+  if (els.scopeChangeNotice) els.scopeChangeNotice.textContent = "已切换到：" + label;
+  showToast("已切换知识范围：" + label, "success");
 }
 
 async function loadCurrentUser() {
@@ -694,17 +1023,23 @@ function updateAdminNav() {
   document.querySelectorAll(".admin-only").forEach((item) => {
     item.hidden = !isCurrentUserAdmin();
   });
-  if (!isCurrentUserAdmin() && (state.route === "accounts" || state.route === "backup")) setRoute("chat");
+  if (!isCurrentUserAdmin() && (state.route === "system" || state.route === "scope" || state.route === "qa" || state.route === "accounts" || state.route === "backup")) setRoute("chat");
 }
 
 function setUserText(name, detail) {
-  const avatarText = name === "未登录" ? "你" : initials(name);
+  const avatarText = name === "未登录" ? "你" : userAvatarInitial(name);
   els.userName.textContent = name;
   els.userTrust.textContent = detail;
   els.accountName.textContent = name;
   els.accountTrust.textContent = detail;
   els.sidebarAvatar.textContent = avatarText;
   els.accountAvatar.textContent = avatarText;
+}
+
+function currentUserAvatarText() {
+  if (!state.user) return "你";
+  const name = state.user.displayName || state.user.loginName || state.user.id || "你";
+  return userAvatarInitial(name);
 }
 
 function positionAccountMenu() {
@@ -725,32 +1060,69 @@ function positionAccountMenu() {
   menu.style.top = "auto";
 }
 
+function sendIconSvg() {
+  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
+function stopIconSvg() {
+  return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+}
+
+function copyIconSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+}
+
+function ratingIconSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 2.8 5.68 6.27.91-4.54 4.42 1.07 6.24L12 17.3l-5.6 2.95 1.07-6.24-4.54-4.42 6.27-.91L12 3Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>';
+}
+
+function qaIconSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3h4Zm8 0v5h5M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
+function editIconSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20h4.5L19 9.5a2.8 2.8 0 0 0-4-4L4.5 16 4 20Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
+function setSendButtonMode(isStopping) {
+  els.sendBtn.classList.toggle("is-stop", isStopping);
+  els.sendBtn.setAttribute("aria-label", isStopping ? "停止生成" : "发送");
+  els.sendBtn.title = isStopping ? "停止生成" : "发送";
+  els.sendBtn.innerHTML = isStopping ? stopIconSvg() : sendIconSvg();
+}
+
+function isAbortError(error) {
+  return error?.name === "AbortError" || /abort|aborted/i.test(String(error?.message || ""));
+}
+
+function abortPendingChat() {
+  pendingChatAbortController?.abort();
+}
+
 function updateSendState() {
+  const isSending = Boolean(pendingChatAbortController);
+  setSendButtonMode(isSending);
+  renderModePopup();
+  if (isSending) {
+    els.sendBtn.disabled = false;
+    els.promptInput.placeholder = "正在生成回答...";
+    els.composerNote.textContent = "点击停止键可中止当前" + (state.currentThreadMode === "triage" ? "分诊" : "回答") + "。";
+    return;
+  }
   const hasText = els.promptInput.value.trim().length > 0;
   const hasScope = Boolean(els.scope.value) && !els.scope.disabled;
   els.sendBtn.disabled = !state.user || !hasText || !hasScope;
-  els.promptInput.placeholder = state.user ? "向 Obsidian Codex 提问..." : "请先登录 Creeperxco 账号";
+  els.promptInput.placeholder = state.user
+    ? (state.selectedMode === "triage" ? "把需要沉淀的事实、流程或客户问答发给 Creepee..." : "向 Obsidian Codex 提问...")
+    : "请先登录 Creeperxco 账号";
   if (!state.user) {
-    els.composerNote.textContent = "请先登录 Creeperxco 账号；身份用于评分可信度和 QA 沉淀。";
+    els.composerNote.textContent = "请先登录 Creeperxco 账号。";
   } else if (!hasScope) {
     els.composerNote.textContent = "当前账号暂无可访问知识范围，请联系管理员分配权限。";
+  } else if (state.selectedMode === "triage") {
+    els.composerNote.textContent = "Creepee 模式会按当前知识范围分诊，不显示评分和写入 QA。";
   } else {
-    els.composerNote.textContent = "回答会显示来源；检索不到直接答案时可手动沉淀为 QA。";
-  }
-  updateTriageState();
-}
-
-function updateTriageState() {
-  const hasText = els.triageAgentInput.value.trim().length > 0;
-  els.triageAgentSend.disabled = !state.user || !hasText || !els.scope.value;
-  if (!state.user) {
-    els.triageStatus.textContent = "请先登录。";
-  } else if (!els.scope.value) {
-    els.triageStatus.textContent = "当前账号暂无可访问范围。";
-  } else if (isCurrentUserAdmin()) {
-    els.triageStatus.textContent = "管理员对话确认后可直接写入当前范围 inbox。";
-  } else {
-    els.triageStatus.textContent = "Knowledge Triage 整理后会提交管理员确认写入。";
+    els.composerNote.textContent = "输入问题后按回车发送。";
   }
 }
 
@@ -760,7 +1132,7 @@ function resizeComposer() {
 }
 
 function emptyStateHtml() {
-  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark">OC</div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合高评分后确认沉淀成 QA。</span></button></div></div></div>';
+  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark"><img class="welcome-logo" src="/assets/bridge-logo.png" alt=""></div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合整理成可复用的处理口径。</span></button></div></div></div>';
 }
 
 function newThreadId() {
@@ -770,11 +1142,14 @@ function newThreadId() {
 
 function clearThread() {
   state.currentThreadId = newThreadId();
+  state.threadLocked = false;
+  state.currentThreadMode = state.selectedMode;
   els.thread.innerHTML = emptyStateHtml();
   els.chatView.classList.add("is-empty");
-  renderHistory();
   els.topTitle.textContent = "新问答";
   bindPromptCards();
+  renderModePopup();
+  updateSendState();
 }
 
 function bindPromptCards(root = document) {
@@ -795,28 +1170,325 @@ function removeEmptyState() {
   els.chatView.classList.remove("is-empty");
 }
 
-function addMessage(role, text, type = role) {
+const CREEPEE_SPRITE = Object.freeze({
+  G: 40,
+  cx: 19.37,
+  cy: 23.48,
+  g: [
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000330000000000000000000000",
+    "0000000000000000123000030000000000000000",
+    "0000000000000001231003310000000000000000",
+    "0000000000000011321031110000000000000000",
+    "0000000000000021101011110000000000000000",
+    "0000000000000021111011110000000000000000",
+    "0000000000000011111011110000000000000000",
+    "0000000000000011111011110000000000000000",
+    "0000000000000021111011110000000000000000",
+    "0000000000000021111011110000000000000000",
+    "0000000000000021111011110000000000000000",
+    "0000000000000021111011130000000000000000",
+    "0000000000000031111011113300000000000000",
+    "0000000000003311112021111100000000000000",
+    "0000000000033111120002111100000000000000",
+    "0000000000011112000300021100000000000000",
+    "0000000000011110033133021100000000000000",
+    "0000000000011110011111021130000000000000",
+    "0000000000311110011111021113300000000000",
+    "0000000003111110011111021111130000000000",
+    "0000000331111120021112001111111300000000",
+    "0000003111112003000200000211111130000000",
+    "0000011111200331330003330022111111300000",
+    "0000002112003111113331113300211111100000",
+    "0000000000331111111111111230002111100000",
+    "0000000003111111111111121313300211100000",
+    "0000000311111111200211211111133002100000",
+    "0000000111111112000020002111111300200000",
+    "0000022211111200000000000021111133000000",
+    "0000002311112000000000000002111121000000",
+    "0000000111200000000000000000021132120000",
+    "0000000120000000000000000000000210200000",
+    "0000000200000000000000000000000020000000",
+    "0000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000"
+  ],
+  p: [
+    "........................................",
+    "........................................",
+    "........................................",
+    "........................................",
+    "........................................",
+    "................UU......................",
+    "................UUU....U................",
+    "...............UUUU..UUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUU.U.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUU................",
+    "..............UUUUU.UUUUUU..............",
+    "............UUUUUUU.UUUUUU..............",
+    "...........LUUUUUU...UUUUU..............",
+    "...........LLLUU...C...UUR..............",
+    "...........LLLL..CCCCC.RRR..............",
+    "...........LLLL..CCCCC.CRRR.............",
+    "..........LLLLL..CCCCC.CRRRRR...........",
+    ".........LLLLLL..CCCCC.CRRRRRR..........",
+    ".......LLLLLLLL..CCCCC..RRRRRRRR........",
+    "......LLLLLLL..L...C.....RRRRRRRR.......",
+    ".....LLLLLL..LLLLL...RRR..RRRRRRRRR.....",
+    "......LLLL..LLLLLLLRRRRRRR..RRRRRRR.....",
+    "..........LLLLLLLLLRRRRRRRR...RRRRR.....",
+    ".........LLLLLLLLLLRRRRRRRRRR..RRRR.....",
+    ".......LLLLLLLLLL..RRRRRRRRRRRR..RR.....",
+    ".......LLLLLLLLL....R...RRRRRRRR..R.....",
+    ".....LLLLLLLLL............RRRRRRRR......",
+    "......LLLLLLL..............RRRRRRR......",
+    ".......LLLL..................RRRRRRR....",
+    ".......LL......................RR.R.....",
+    ".......L........................R.......",
+    "........................................",
+    "........................................"
+  ]
+});
+
+let creepeeSpriteParts = null;
+const creepeeAvatarControllers = new WeakMap();
+
+function getCreepeeSpriteParts() {
+  if (creepeeSpriteParts) return creepeeSpriteParts;
+  const parts = { U: [], L: [], R: [], C: [] };
+  for (let y = 0; y < CREEPEE_SPRITE.G; y += 1) {
+    for (let x = 0; x < CREEPEE_SPRITE.G; x += 1) {
+      const v = CREEPEE_SPRITE.g[y][x];
+      if (v === "0") continue;
+      const part = CREEPEE_SPRITE.p[y][x];
+      if (parts[part]) parts[part].push({ x, y, v });
+    }
+  }
+  creepeeSpriteParts = parts;
+  return parts;
+}
+
+function mixCreepeeColor(a, b, amount) {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ar = (pa >> 16) & 255;
+  const ag = (pa >> 8) & 255;
+  const ab = pa & 255;
+  const br = (pb >> 16) & 255;
+  const bg = (pb >> 8) & 255;
+  const bb = pb & 255;
+  const rr = Math.round(ar + (br - ar) * amount);
+  const rg = Math.round(ag + (bg - ag) * amount);
+  const rb = Math.round(ab + (bb - ab) * amount);
+  return "#" + ((1 << 24) + (rr << 16) + (rg << 8) + rb).toString(16).slice(1);
+}
+
+function creepeeAvatarHtml(action = "idle") {
+  return '<button class="creepee-avatar" type="button" aria-label="Creepee 像素头像" title="Creepee"><canvas class="creepee-avatar-canvas" width="120" height="120" data-creepee-action="' + action + '"></canvas></button>';
+}
+
+function assistantAvatarHtml(options = {}) {
+  if (options.mode === "triage") return '<div class="message-avatar creepee-message-avatar">' + creepeeAvatarHtml(options.avatarAction || "idle") + '</div>';
+  return '<div class="message-avatar"><img class="message-logo" src="/assets/bridge-logo.png" alt=""></div>';
+}
+
+function initializeCreepeeAvatars(root = document) {
+  root.querySelectorAll(".creepee-avatar-canvas").forEach((canvas) => {
+    if (creepeeAvatarControllers.has(canvas)) return;
+    const controller = createCreepeeAvatarController(canvas);
+    creepeeAvatarControllers.set(canvas, controller);
+    const button = canvas.closest(".creepee-avatar");
+    button?.addEventListener("click", () => {
+      const previous = canvas.dataset.creepeeAction || "idle";
+      setCreepeeAvatarAction(canvas, "wave");
+      clearTimeout(canvas._creepeeWaveTimer);
+      canvas._creepeeWaveTimer = setTimeout(() => {
+        if (canvas.dataset.creepeeAction === "wave") setCreepeeAvatarAction(canvas, previous === "charge" ? "charge" : "idle");
+      }, 1100);
+    });
+  });
+}
+
+function setCreepeeAvatarAction(target, action) {
+  const canvas = target?.matches?.(".creepee-avatar-canvas")
+    ? target
+    : target?.querySelector?.(".creepee-avatar-canvas");
+  if (!canvas) return;
+  const next = action === "charge" || action === "wave" ? action : "idle";
+  canvas.dataset.creepeeAction = next;
+  creepeeAvatarControllers.get(canvas)?.setAction(next);
+}
+
+function createCreepeeAvatarController(canvas) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { setAction() {}, stop() {} };
+  const parts = getCreepeeSpriteParts();
+  const palette = { "1": "#e8643c", "2": "#963a1e", "3": "#f6906a" };
+  const flash = "#fff1e6";
+  let action = canvas.dataset.creepeeAction || "idle";
+  let frame = 0;
+  let raf = 0;
+
+  function colorFor(cell, glow) {
+    const base = palette[cell.v] || palette["1"];
+    return glow > 0 ? mixCreepeeColor(base, flash, glow) : base;
+  }
+
+  function drawCell(cell, px, glow) {
+    ctx.fillStyle = colorFor(cell, glow);
+    ctx.fillRect(cell.x * px, cell.y * px, px, px);
+  }
+
+  function drawPart(cells, px, glow, transform = {}) {
+    ctx.save();
+    const pivotX = transform.px || 0;
+    const pivotY = transform.py || 0;
+    ctx.translate((pivotX + (transform.dx || 0)) * px, (pivotY + (transform.dy || 0)) * px);
+    if (transform.rot) ctx.rotate(transform.rot);
+    ctx.translate(-pivotX * px, -pivotY * px);
+    cells.forEach((cell) => drawCell(cell, px, glow));
+    ctx.restore();
+  }
+
+  function drawFace(px, glow, blink, eyeX) {
+    const cx = 19.5 + eyeX * 0.35;
+    const cy = 23.6;
+    const eye = glow > 0 ? "#9c4527" : "#3a1d12";
+    const shine = glow > 0 ? flash : "#ffd0a8";
+    ctx.fillStyle = glow > 0 ? mixCreepeeColor("#e8643c", flash, glow) : "#e8643c";
+    ctx.fillRect(Math.round((cx - 2.2) * px), Math.round((cy - 1.5) * px), Math.round(4.4 * px), Math.round(4.1 * px));
+    ctx.fillStyle = eye;
+    if (blink > 0.55) {
+      ctx.fillRect(Math.round((cx - 1.55) * px), Math.round((cy - 0.05) * px), Math.round(1.25 * px), Math.max(1, Math.round(0.35 * px)));
+      ctx.fillRect(Math.round((cx + 0.42) * px), Math.round((cy - 0.05) * px), Math.round(1.25 * px), Math.max(1, Math.round(0.35 * px)));
+    } else {
+      ctx.fillRect(Math.round((cx - 1.52) * px), Math.round((cy - 0.7) * px), Math.round(0.95 * px), Math.round(1.3 * px));
+      ctx.fillRect(Math.round((cx + 0.55) * px), Math.round((cy - 0.7) * px), Math.round(0.95 * px), Math.round(1.3 * px));
+      ctx.fillStyle = shine;
+      ctx.fillRect(Math.round((cx - 1.32) * px), Math.round((cy - 0.5) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
+      ctx.fillRect(Math.round((cx + 0.75) * px), Math.round((cy - 0.5) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
+    }
+    ctx.fillStyle = eye;
+    ctx.fillRect(Math.round((cx - 0.45) * px), Math.round((cy + 1.05) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
+    ctx.fillRect(Math.round((cx - 0.05) * px), Math.round((cy + 1.25) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
+    ctx.fillRect(Math.round((cx + 0.35) * px), Math.round((cy + 1.05) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
+  }
+
+  function draw() {
+    if (!canvas.isConnected) {
+      creepeeAvatarControllers.delete(canvas);
+      return;
+    }
+    const px = Math.max(2, Math.floor(Math.min(canvas.width, canvas.height) / 48));
+    const spriteWidth = CREEPEE_SPRITE.G * px;
+    const phase = frame;
+    const charge = action === "charge";
+    const wave = action === "wave";
+    const glow = charge ? Math.pow(Math.sin(phase * 0.25) * 0.5 + 0.5, 1.6) : 0;
+    const bob = charge ? -glow * 0.45 + Math.sin(phase * 0.12) * 0.25 : Math.sin(phase * 0.045) * (wave ? 0.55 : 0.42);
+    const blink = !charge && ((phase % 150) < 10 ? Math.sin(((phase % 150) / 10) * Math.PI) : 0);
+    const eyeX = wave ? 0.55 : Math.sin(phase * 0.02);
+    const waveRot = wave ? Math.sin(phase * 0.16) * 0.34 : 0;
+    const shakeX = charge ? (Math.random() * 2 - 1) * glow * 0.9 : 0;
+    const shakeY = charge ? (Math.random() * 2 - 1) * glow * 0.6 : 0;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(Math.round((canvas.width - 25 * px) / 2), Math.round((canvas.height + spriteWidth) / 2 - 3 * px), Math.round(25 * px), Math.max(2, Math.round(1.2 * px)));
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(Math.round((canvas.width - spriteWidth) / 2 + shakeX * px), Math.round((canvas.height - spriteWidth) / 2 + bob * px + shakeY * px));
+    drawPart(parts.L, px, glow);
+    drawPart(parts.R, px, glow, { rot: waveRot, px: CREEPEE_SPRITE.cx, py: CREEPEE_SPRITE.cy });
+    drawPart(parts.U, px, glow);
+    drawPart(parts.C, px, glow);
+    drawFace(px, glow, blink, eyeX);
+    ctx.restore();
+
+    frame += charge ? 1.15 : 1;
+    raf = requestAnimationFrame(draw);
+  }
+
+  draw();
+  return {
+    setAction(next) {
+      action = next === "charge" || next === "wave" ? next : "idle";
+      canvas.dataset.creepeeAction = action;
+    },
+    stop() {
+      cancelAnimationFrame(raf);
+    },
+  };
+}
+
+function addMessage(role, text, type = role, options = {}) {
   removeEmptyState();
   const node = document.createElement("article");
   node.className = "message " + type;
   if (type === "user") {
-    node.innerHTML = '<div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button">复制</button></div></div><div class="message-avatar">你</div>';
+    node.innerHTML = '<div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button" aria-label="复制消息" title="复制消息">' + copyIconSvg() + '</button></div></div><div class="message-avatar">' + currentUserAvatarText() + '</div>';
   } else {
-    node.innerHTML = '<div class="message-avatar">OC</div><div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button">复制</button></div></div>';
+    node.innerHTML = assistantAvatarHtml(options) + '<div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button" aria-label="复制消息" title="复制消息">' + copyIconSvg() + '</button></div></div>';
   }
   node.querySelector(".bridge-text").textContent = text;
   els.thread.appendChild(node);
   bindCopyButtons(node);
+  initializeCreepeeAvatars(node);
   scrollMessagesToBottom();
   return node;
 }
 
-function createTypingMessage() {
-  const node = addMessage("assistant", "", "assistant");
+function fillStoppedMessageForEdit(text, mode) {
+  setRoute("chat");
+  if (mode === "triage" && !state.threadLocked) setSelectedMode("triage");
+  els.promptInput.value = text;
+  resizeComposer();
+  updateSendState();
+  els.promptInput.focus();
+}
+
+function markStoppedUserMessageEditable(node, text, mode = "chat") {
+  if (!node) return;
+  node.dataset.stopped = "true";
+  let tools = node.querySelector(".message-tools");
+  if (!tools) {
+    tools = document.createElement("div");
+    tools.className = "message-tools";
+    (node.querySelector(".message-body") || node).appendChild(tools);
+  }
+  if (tools.querySelector(".message-edit-btn")) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "tool-btn message-edit-btn";
+  button.setAttribute("aria-label", "编辑并重新发送");
+  button.title = "编辑并重新发送";
+  button.innerHTML = editIconSvg();
+  button.addEventListener("click", () => fillStoppedMessageForEdit(text, mode));
+  tools.appendChild(button);
+}
+
+function createTypingMessage(options = {}) {
+  const node = addMessage("assistant", "", "assistant", options);
+  if (options.mode === "triage") setCreepeeAvatarAction(node, "charge");
   const verb = pickClaudeThinkingVerb();
   node.dataset.thoughtStartedAt = String(Date.now());
   node.dataset.thinkingVerb = verb;
-  node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>';
+  node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-object-slot"></span><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>';
+  node.querySelector(".thinking-object-slot").appendChild(createCcdThinkingObject());
   node.querySelector(".thinking-word").textContent = verb + "…";
   return node;
 }
@@ -833,22 +1505,52 @@ function setAssistantText(node, text) {
   body.textContent = text;
 }
 
-function renderSources(messageNode, sources) {
-  if (!sources.length) return;
+function setAssistantFailure(node, text) {
+  if (!node) return;
+  node.classList.remove("assistant", "thinking");
+  node.classList.add("error");
+  setCreepeeAvatarAction(node, "idle");
+  setThoughtMeta(node, Date.now() - Number(node.dataset.thoughtStartedAt || Date.now()));
+  setAssistantText(node, text || "请求失败");
+  setStatus("失败", "error");
+}
+
+function extractCitedSources(text, sources = []) {
+  const answer = String(text || "");
+  const seen = new Set();
+  return (sources || [])
+    .map((source) => String(source || "").trim())
+    .filter(Boolean)
+    .filter((source) => {
+      if (seen.has(source)) return false;
+      seen.add(source);
+      const fileName = source.split("/").pop();
+      return answer.includes(source) || (fileName && answer.includes(fileName));
+    });
+}
+
+function renderSources(messageNode, sources, answerText = "") {
   const bubble = messageNode.querySelector(".bubble");
   const src = bubble.querySelector(".sources-box") || bubble.appendChild(document.createElement("div"));
+  const cited = extractCitedSources(answerText, sources);
+  if (!cited.length) {
+    src.remove();
+    return;
+  }
   src.className = "sources-box";
-  src.textContent = "来源：" + sources.join("；");
+  src.textContent = "来源：" + cited.join("；");
 }
 
 function setRatingPreview(box, value) {
   [...box.querySelectorAll("button")].forEach((item, idx) => item.classList.toggle("preview", idx < value));
 }
 
-function addRating(node, message) {
+function addRating(node, message, options = {}) {
   const bubble = node.querySelector(".bubble");
+  bubble.querySelector(".rating-row")?.remove();
   const box = document.createElement("div");
   box.className = "rating-row";
+  box.hidden = options.hidden === true;
   box.textContent = "评价回答：";
   for (let i = 1; i <= 5; i++) {
     const btn = document.createElement("button");
@@ -878,9 +1580,10 @@ function addRating(node, message) {
   }
   box.addEventListener("mouseleave", () => setRatingPreview(box, 0));
   bubble.appendChild(box);
+  return box;
 }
 
-function renderQaSuggestion(messageNode, message, suggestion) {
+function renderQaSuggestion(messageNode, message, suggestion, options = {}) {
   const bubble = messageNode.querySelector(".bubble") || messageNode;
   bubble.querySelector(".qa-confirm")?.remove();
   if (message?.qaDismissed === true || suggestion?.dismissed === true) return;
@@ -888,24 +1591,36 @@ function renderQaSuggestion(messageNode, message, suggestion) {
 
   const box = document.createElement("div");
   box.className = "qa-confirm";
-  box.innerHTML = '<div><strong>检测到知识库空白，是否将本 Q&A 写入知识库？</strong><span>写入后会进入当前知识范围的 QA 文件，后续检索可复用。</span></div><div class="qa-confirm-actions"><button class="qa-confirm-yes" type="button">写入 QA</button><button class="qa-confirm-no" type="button">暂不写入</button></div>';
+  box.hidden = options.hidden === true;
+  box.innerHTML = '<div><strong>检测到知识库空白，是否将本 Q&A 写入知识库？</strong><span>确认后会进入 Knowledge Triage，按当前知识范围完成预检、确认和入 inbox。</span></div><div class="qa-confirm-actions"><button class="qa-confirm-yes" type="button">进入 KT</button><button class="qa-confirm-no" type="button">暂不写入</button></div>';
   const note = box.querySelector("span");
   box.querySelector(".qa-confirm-yes").addEventListener("click", async () => {
     const button = box.querySelector(".qa-confirm-yes");
     button.disabled = true;
-    note.textContent = "正在写入当前知识范围...";
+    note.textContent = "正在进行重复和冲突预检...";
     try {
       const result = await api("/api/qa/confirm", {
         method: "POST",
-        body: JSON.stringify({ messageId: message.id }),
+        body: JSON.stringify({ messageId: message.id, force: button.dataset.forceWrite === "true" }),
       });
-      note.textContent = result.message?.qaFile ? "已写入 QA。" : "已确认。";
+      Object.assign(message, result.message || {});
+      const status = result.triageRecord?.status;
+      note.textContent = status === "written" ? "已写入当前范围 inbox。" : "已进入 KT，等待管理员确认。";
       box.classList.add("is-done");
       button.hidden = true;
       box.querySelector(".qa-confirm-no").hidden = true;
       await loadHistory();
       await loadPublicState();
+      await loadTriageRecords();
     } catch (error) {
+      if (button.dataset.forceWrite !== "true" && (error.status === 409 || /拦截/.test(error.message))) {
+        button.dataset.forceWrite = "true";
+        button.textContent = "强制写入";
+        note.textContent = error.message + "。可强制写入，或暂不写入。";
+        box.querySelector(".qa-confirm-no").hidden = false;
+        button.disabled = false;
+        return;
+      }
       note.textContent = error.message;
       button.disabled = false;
     }
@@ -930,6 +1645,48 @@ function renderQaSuggestion(messageNode, message, suggestion) {
     });
   });
   bubble.appendChild(box);
+  return box;
+}
+
+function toggleRatingPanel(messageNode, message) {
+  const bubble = messageNode.querySelector(".bubble");
+  if (!bubble) return;
+  let panel = bubble.querySelector(".rating-row");
+  if (!panel) panel = addRating(messageNode, message, { hidden: true });
+  panel.hidden = !panel.hidden;
+}
+
+function toggleQaPanel(messageNode, message) {
+  const bubble = messageNode.querySelector(".bubble");
+  if (!bubble) return;
+  let panel = bubble.querySelector(".qa-confirm");
+  if (!panel) panel = renderQaSuggestion(messageNode, message, message.qaSuggestion, { hidden: true });
+  if (panel) panel.hidden = !panel.hidden;
+}
+
+function addToolButton(tools, className, label, icon, onClick) {
+  if (tools.querySelector("." + className)) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "tool-btn " + className;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = icon;
+  button.addEventListener("click", onClick);
+  tools.appendChild(button);
+}
+
+function attachAssistantActions(messageNode, message, options = {}) {
+  if (!messageNode || !message) return;
+  const tools = messageNode.querySelector(".message-tools");
+  if (!tools) return;
+  if (options.skipKnowledgeTools === true || message.mode === "triage") return;
+  addRating(messageNode, message, { hidden: true });
+  renderQaSuggestion(messageNode, message, message.qaSuggestion, { hidden: true });
+  addToolButton(tools, "rating-toggle-btn", "评分", ratingIconSvg(), () => toggleRatingPanel(messageNode, message));
+  if (message.qaSuggestion?.canConfirm && message.qaDismissed !== true && message.qaSuggestion?.dismissed !== true) {
+    addToolButton(tools, "qa-toggle-btn", "写入 QA", qaIconSvg(), () => toggleQaPanel(messageNode, message));
+  }
 }
 
 function parseSse(buffer, onEvent) {
@@ -947,11 +1704,13 @@ function parseSse(buffer, onEvent) {
   return rest;
 }
 
-async function ask(question) {
+async function ask(question, options = {}) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
+  const signal = options.signal;
   state.currentThreadId = state.currentThreadId || newThreadId();
-  addMessage("user", question, "user");
-  const assistant = createTypingMessage();
+  const userMessage = addMessage("user", question, "user");
+  upsertLocalHistoryThread({ title: question });
+  const assistant = createTypingMessage({ mode: "chat" });
   let buffer = "";
   let finalMessage = null;
   let streamError = null;
@@ -962,6 +1721,7 @@ async function ask(question) {
     const res = await fetch("/api/ask/stream", {
       method: "POST",
       headers: headers(),
+      signal: signal,
       body: JSON.stringify({ scopeId: els.scope.value, question, threadId: state.currentThreadId }),
     });
     if (!res.ok || !res.body) {
@@ -985,21 +1745,22 @@ async function ask(question) {
           const current = assistant.querySelector(".bridge-text")?.textContent || "";
           setAssistantText(assistant, current + data.delta);
         }
-        if (event === "retrieval") renderSources(assistant, data.sources || []);
+        if (event === "retrieval") renderSources(assistant, data.sources || [], assistant.querySelector("\\.bridge-text")?.textContent || "");
         if (event === "message") finalMessage = data;
         if (event === "error") streamError = new Error(data.error || "请求失败");
       });
       scrollMessagesToBottom();
     }
 
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     if (streamError) throw streamError;
     if (finalMessage) {
       state.currentThreadId = finalMessage.threadId || state.currentThreadId;
+      removeLocalHistoryThread(finalMessage.threadId || state.currentThreadId);
       setThoughtMeta(assistant, finalMessage.elapsedMs);
       setAssistantText(assistant, finalMessage.answer);
-      renderSources(assistant, finalMessage.sources || []);
-      addRating(assistant, finalMessage);
-      renderQaSuggestion(assistant, finalMessage, finalMessage.qaSuggestion);
+      renderSources(assistant, finalMessage.sources || [], finalMessage.answer || "");
+      attachAssistantActions(assistant, finalMessage);
       state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
       await loadHistory();
       await loadPublicState();
@@ -1009,6 +1770,72 @@ async function ask(question) {
     }
     updateScopeHint();
     setStatus("就绪", "status");
+  } catch (error) {
+    if (isAbortError(error) || signal?.aborted) {
+      setThoughtMeta(assistant, Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()));
+      setAssistantText(assistant, "已停止。");
+      markStoppedUserMessageEditable(userMessage, question, "chat");
+      setStatus("已停止", "status");
+      return;
+    }
+    setAssistantFailure(assistant, error.message || "请求失败");
+    return;
+  } finally {
+    stopThinking();
+  }
+}
+
+async function askTriage(question, options = {}) {
+  if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
+  const signal = options.signal;
+  state.currentThreadId = state.currentThreadId || newThreadId();
+  const userMessage = addMessage("user", question, "user");
+  upsertLocalHistoryThread({ title: question, mode: "triage" });
+  const assistant = createTypingMessage({ mode: "triage" });
+  const stopThinking = startThinkingMicrocopy(assistant);
+
+  try {
+    const result = await api("/api/triage/agent", {
+      method: "POST",
+      signal: signal,
+      body: JSON.stringify({ scopeId: els.scope.value, message: question, threadId: state.currentThreadId }),
+    });
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const finalMessage = result.message || {
+      id: "triage_client_" + Date.now(),
+      threadId: state.currentThreadId,
+      mode: "triage",
+      question,
+      answer: result.reply || "已完成分诊。",
+      sources: result.sources || [],
+      elapsedMs: Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()),
+    };
+    state.currentThreadId = finalMessage.threadId || state.currentThreadId;
+    removeLocalHistoryThread(finalMessage.threadId || state.currentThreadId);
+    setCreepeeAvatarAction(assistant, "idle");
+    setThoughtMeta(assistant, finalMessage.elapsedMs);
+    setAssistantText(assistant, finalMessage.answer || result.reply || "已完成分诊。");
+    renderSources(assistant, finalMessage.sources || result.sources || [], finalMessage.answer || result.reply || "");
+    attachAssistantActions(assistant, finalMessage, { skipKnowledgeTools: true });
+    state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
+    if (result.record) {
+      const meta = result.record.status === "written" ? "已写入 inbox" : "已进入管理员确认队列";
+      showToast(meta, "success");
+      await loadTriageRecords();
+    }
+    await loadHistory();
+    setStatus("就绪", "status");
+  } catch (error) {
+    if (isAbortError(error) || signal?.aborted) {
+      setThoughtMeta(assistant, Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()));
+      setCreepeeAvatarAction(assistant, "idle");
+      setAssistantText(assistant, "已停止。");
+      markStoppedUserMessageEditable(userMessage, question, "triage");
+      setStatus("已停止", "status");
+      return;
+    }
+    setAssistantFailure(assistant, error.message || "请求失败");
+    return;
   } finally {
     stopThinking();
   }
@@ -1022,8 +1849,39 @@ async function loadHistory() {
   }
   const result = await api("/api/history");
   state.messages = result.messages || [];
-  state.historyThreads = result.threads || groupClientHistory(state.messages);
+  const localDrafts = (state.historyThreads || []).filter((thread) => thread.isLocalDraft);
+  const serverThreads = result.threads || groupClientHistory(state.messages);
+  state.historyThreads = [
+    ...localDrafts.filter((draft) => !serverThreads.some((thread) => thread.id === draft.id)),
+    ...serverThreads,
+  ];
   renderHistory();
+}
+
+function upsertLocalHistoryThread(patch = {}) {
+  if (!state.currentThreadId) return;
+  const now = new Date().toISOString();
+  const mode = patch.mode || state.currentThreadMode || state.selectedMode || "chat";
+  const thread = {
+    id: state.currentThreadId,
+    title: "新对话",
+    scopeId: els.scope?.value || "",
+    createdAt: now,
+    updatedAt: now,
+    messageCount: 0,
+    mode: mode === "triage" ? "triage" : "chat",
+    pinned: false,
+    pinnedAt: null,
+    messages: [],
+    isLocalDraft: true,
+  };
+  if (patch.title) thread.title = patch.title;
+  state.historyThreads = [thread, ...state.historyThreads.filter((item) => item.id !== thread.id)];
+}
+
+function removeLocalHistoryThread(id) {
+  if (!id) return;
+  state.historyThreads = state.historyThreads.filter((thread) => !(thread.id === id && thread.isLocalDraft));
 }
 
 function renderHistory() {
@@ -1035,12 +1893,22 @@ function renderHistory() {
   for (const thread of state.historyThreads) {
     const row = document.createElement("article");
     row.className = "history-row";
+    row.classList.toggle("is-pinned", thread.pinned === true);
+    row.classList.toggle("is-local-draft", thread.isLocalDraft === true);
     row.dataset.title = [thread.title, ...(thread.messages || []).map((message) => message.question)].join(" ");
-    row.innerHTML = '<button class="history-open" type="button"><span class="history-title"></span><span class="history-meta"><span></span><span></span></span></button><button class="history-delete" type="button" aria-label="删除历史对话" title="删除历史对话">删除</button>';
+    row.innerHTML = '<button class="history-pin" type="button" aria-label="置顶历史对话" title="置顶历史对话"></button><button class="history-open" type="button"><span class="history-title"></span><span class="history-meta"><span></span><span></span></span></button><button class="history-delete" type="button" aria-label="删除历史对话" title="删除历史对话">删除</button>';
+    const pin = row.querySelector(".history-pin");
+    pin.textContent = thread.pinned ? "●" : "○";
+    pin.setAttribute("aria-label", thread.pinned ? "取消置顶历史对话" : "置顶历史对话");
+    pin.title = thread.pinned ? "取消置顶历史对话" : "置顶历史对话";
     row.querySelector(".history-title").textContent = thread.title || "未命名问答";
     const meta = row.querySelectorAll(".history-meta span");
-    meta[0].textContent = (thread.scopeId || "问答") + (thread.messageCount > 1 ? " · " + thread.messageCount + " 条" : "");
+    meta[0].textContent = [modeLabel(thread.mode), thread.scopeId || "问答", thread.messageCount > 1 ? thread.messageCount + " 条" : ""].filter(Boolean).join(" · ");
     meta[1].textContent = formatHistoryTime(thread.updatedAt || thread.createdAt);
+    pin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleHistoryPin(thread, event.currentTarget);
+    });
     row.querySelector(".history-open").addEventListener("click", () => {
       openHistoryThread(thread);
       closeDrawer();
@@ -1053,8 +1921,32 @@ function renderHistory() {
   }
 }
 
+async function toggleHistoryPin(thread, button) {
+  if (!thread?.id || !button) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/history/" + encodeURIComponent(thread.id) + "/pin", {
+      method: "POST",
+      body: JSON.stringify({ pinned: !thread.pinned }),
+    });
+    state.messages = result.messages || state.messages;
+    state.historyThreads = result.threads || groupClientHistory(state.messages);
+    renderHistory();
+  } catch (error) {
+    showInlineError(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function deleteHistoryThread(thread, button) {
   if (!thread?.id || !button) return;
+  if (thread.isLocalDraft) {
+    removeLocalHistoryThread(thread.id);
+    if (state.currentThreadId === thread.id) clearThread();
+    else renderHistory();
+    return;
+  }
   if (button.dataset.confirming !== "true") {
     button.dataset.confirming = "true";
     button.classList.add("is-confirming");
@@ -1098,15 +1990,16 @@ async function deleteHistoryThread(thread, button) {
 function openHistoryThread(thread) {
   setRoute("chat");
   state.currentThreadId = thread.id || newThreadId();
+  state.selectedMode = thread.mode === "triage" ? "triage" : "chat";
+  lockConversationMode(state.selectedMode);
   els.thread.innerHTML = "";
   els.chatView.classList.remove("is-empty");
   for (const item of (thread.messages || [])) {
     addMessage("user", item.question, "user");
-    const assistant = addMessage("assistant", item.answer || "", "assistant");
+    const assistant = addMessage("assistant", item.answer || "", "assistant", { mode: item.mode });
     setThoughtMeta(assistant, item.elapsedMs);
-    renderSources(assistant, item.sources || []);
-    addRating(assistant, item);
-    renderQaSuggestion(assistant, item, item.qaSuggestion);
+    renderSources(assistant, item.sources || [], item.answer || "");
+    attachAssistantActions(assistant, item, { skipKnowledgeTools: item.mode === "triage" });
   }
   els.topTitle.textContent = "历史问答";
   scrollMessagesToBottom();
@@ -1131,6 +2024,9 @@ function groupClientHistory(messages) {
       createdAt: first.createdAt || "",
       updatedAt: last.createdAt || first.createdAt || "",
       messageCount: messages.length,
+      mode: first.mode || last.mode || "chat",
+      pinned: false,
+      pinnedAt: null,
       messages,
     };
   }).sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""));
@@ -1192,7 +2088,7 @@ async function submitAuth(mode) {
   finishAuth(result);
 }
 
-function finishAuth(result) {
+function finishAuth(result, options = {}) {
   state.sessionToken = result.sessionToken;
   localStorage.setItem(storage.session, state.sessionToken);
   els.loginPassword.value = "";
@@ -1204,7 +2100,7 @@ function finishAuth(result) {
   setUser(result.user);
   els.accountMenu.classList.remove("open");
   loadHistory().catch((error) => showInlineError(error.message));
-  showToast("登录成功", "success");
+  if (!options.silent) showToast("登录成功", "success");
 }
 
 async function sendVerifyCode() {
@@ -1459,12 +2355,48 @@ function openSub2Register() {
   window.open(base + "/register", "_blank", "noopener,noreferrer");
 }
 
-function togglePolicyMenu(event) {
-  event.stopPropagation();
-  const shouldOpen = els.policyMenu.hidden;
-  closeMenus();
-  els.policyMenu.hidden = !shouldOpen;
-  els.policyBtn.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+function allowedSub2Origins() {
+  const origins = new Set();
+  const addOrigin = (value) => {
+    try {
+      const url = new URL(value || "http://127.0.0.1:8080");
+      origins.add(url.origin);
+      if ((url.hostname === "127.0.0.1" || url.hostname === "localhost") && url.port) {
+        origins.add(url.protocol + "//127.0.0.1:" + url.port);
+        origins.add(url.protocol + "//localhost:" + url.port);
+      }
+    } catch {
+      origins.add("http://127.0.0.1:8080");
+      origins.add("http://localhost:8080");
+    }
+  };
+  addOrigin(state.settings?.sub2?.frontendUrl || "http://127.0.0.1:8080");
+  addOrigin("http://127.0.0.1:8080");
+  addOrigin("http://localhost:8080");
+  return origins;
+}
+
+function allowedSub2Origin() {
+  try {
+    return new URL(state.settings?.sub2?.frontendUrl || "http://127.0.0.1:8080").origin;
+  } catch {
+    return "http://127.0.0.1:8080";
+  }
+}
+
+async function handleSub2SSOMessage(event) {
+  if (!allowedSub2Origins().has(event.origin)) return;
+  const data = event.data || {};
+  if (data.type !== "sub2api:creepee-sso" || !data.ticket) return;
+  try {
+    const result = await api("/api/auth/sub2-sso", {
+      method: "POST",
+      body: JSON.stringify({ ticket: data.ticket }),
+    });
+    finishAuth(result, { silent: true });
+  } catch (error) {
+    showInlineError(error.message);
+  }
 }
 
 function showInlineError(message) {
@@ -1485,50 +2417,6 @@ function showToast(message, kind = "status") {
   }, 1800);
 }
 
-function addTriageAgentMessage(role, text, meta = "") {
-  const item = document.createElement("article");
-  item.className = "triage-agent-message " + role;
-  item.innerHTML = '<strong></strong><p></p><small></small>';
-  item.querySelector("strong").textContent = role === "user" ? "你" : "Knowledge Triage";
-  item.querySelector("p").textContent = text;
-  const small = item.querySelector("small");
-  if (meta) small.textContent = meta;
-  else small.remove();
-  els.triageAgentThread.appendChild(item);
-  els.triageAgentThread.scrollTo({ top: els.triageAgentThread.scrollHeight, behavior: "smooth" });
-  return item;
-}
-
-async function submitTriageAgent() {
-  if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
-  const message = els.triageAgentInput.value.trim();
-  if (!message) return;
-  els.triageAgentInput.value = "";
-  els.triageAgentSend.disabled = true;
-  els.triageStatus.textContent = "Knowledge Triage 正在分诊...";
-  addTriageAgentMessage("user", message);
-  const pending = addTriageAgentMessage("agent", "正在读取当前范围并整理写入建议...");
-  const result = await api("/api/triage/agent", {
-    method: "POST",
-    body: JSON.stringify({
-      scopeId: els.scope.value,
-      message,
-    }),
-  });
-  const meta = result.record
-    ? (result.record.status === "written" ? "已写入 inbox" : "已进入管理员确认队列")
-    : "未写入，等待补充";
-  pending.querySelector("p").textContent = result.reply || "已完成分诊。";
-  const small = pending.querySelector("small") || pending.appendChild(document.createElement("small"));
-  small.textContent = meta;
-  els.triageStatus.textContent = meta;
-  if (result.record) {
-    showToast(meta, "success");
-    await loadTriageRecords();
-  }
-  updateTriageState();
-}
-
 async function confirmTriage(id, button) {
   button.disabled = true;
   button.textContent = "确认中";
@@ -1542,6 +2430,124 @@ async function confirmTriage(id, button) {
   } catch (error) {
     showInlineError(error.message);
     button.disabled = false;
+  }
+}
+
+function startTriageInlineEdit(id, item) {
+  const record = state.triageRecords.find((item) => item.id === id);
+  if (!record) return;
+  const existing = item.querySelector(".triage-edit-form");
+  if (existing) {
+    existing.querySelector(".triage-edit-content")?.focus();
+    return;
+  }
+  document.querySelectorAll(".triage-edit-form").forEach((form) => cancelTriageInlineEdit(form.closest(".triage-item")));
+  item.classList.add("is-editing");
+  const form = document.createElement("form");
+  form.className = "triage-edit-form";
+  form.innerHTML = '<label><span>内容</span><textarea class="triage-edit-content" rows="5"></textarea></label><div class="triage-edit-grid"><label><span>可能用途</span><textarea class="triage-edit-usage" rows="3"></textarea></label><label><span>来源</span><input class="triage-edit-source"></label><label><span>标签</span><input class="triage-edit-tag"></label><label><span>成熟度</span><select class="triage-edit-maturity"><option value="raw">raw</option><option value="observed">observed</option><option value="verified">verified</option></select></label></div><div class="triage-edit-actions"><button class="bridge-full-btn compact-action triage-edit-save" type="submit">保存</button><button class="bridge-full-btn secondary compact-action triage-edit-cancel" type="button">取消</button></div>';
+  form.querySelector(".triage-edit-content").value = record.content || "";
+  form.querySelector(".triage-edit-usage").value = record.usage || "待补充";
+  form.querySelector(".triage-edit-source").value = record.source || "Bridge triage agent";
+  form.querySelector(".triage-edit-tag").value = record.tag || "#未分类";
+  form.querySelector(".triage-edit-maturity").value = record.maturity || "raw";
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveTriageInlineEdit(id, item, form);
+  });
+  form.querySelector(".triage-edit-cancel").addEventListener("click", () => cancelTriageInlineEdit(item));
+  item.insertBefore(form, item.querySelector(".triage-promote"));
+  form.querySelector(".triage-edit-content").focus();
+}
+
+function cancelTriageInlineEdit(item) {
+  if (!item) return;
+  item.querySelector(".triage-edit-form")?.remove();
+  item.classList.remove("is-editing");
+}
+
+async function saveTriageInlineEdit(id, item, form) {
+  const content = form.querySelector(".triage-edit-content").value.trim();
+  const usage = form.querySelector(".triage-edit-usage").value.trim();
+  const source = form.querySelector(".triage-edit-source").value.trim();
+  const tag = form.querySelector(".triage-edit-tag").value.trim();
+  const maturity = form.querySelector(".triage-edit-maturity").value;
+  if (!content) {
+    showInlineError("内容不能为空。");
+    return;
+  }
+  const button = form.querySelector(".triage-edit-save");
+  button.disabled = true;
+  const old = button.textContent;
+  button.textContent = "保存中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id), {
+      method: "PUT",
+      body: JSON.stringify({ content, usage, source, tag, maturity }),
+    });
+    showToast(result.message || "已更新", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+    button.textContent = old;
+  }
+}
+
+async function rejectTriage(id, button) {
+  const reason = window.prompt("驳回原因", "");
+  if (reason === null) return;
+  button.disabled = true;
+  const old = button.textContent;
+  button.textContent = "驳回中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id) + "/reject", {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    showToast(result.message || "已驳回", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+    button.textContent = old;
+  }
+}
+
+async function withdrawTriage(id, button) {
+  if (!window.confirm("撤回这条待确认记录？")) return;
+  button.disabled = true;
+  const old = button.textContent;
+  button.textContent = "撤回中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id) + "/withdraw", {
+      method: "POST",
+      body: "{}",
+    });
+    showToast(result.message || "已撤回", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+    button.textContent = old;
+  }
+}
+
+async function deleteTriage(id, button) {
+  if (!window.confirm("删除这条 triage 记录？若它已写入 inbox，会同步移除 inbox 条目。")) return;
+  button.disabled = true;
+  const old = button.textContent;
+  button.textContent = "删除中";
+  try {
+    const result = await api("/api/triage/" + encodeURIComponent(id), {
+      method: "DELETE",
+    });
+    showToast(result.message || "已删除", "success");
+    await loadTriageRecords();
+  } catch (error) {
+    showInlineError(error.message);
+    button.disabled = false;
+    button.textContent = old;
   }
 }
 
@@ -1573,17 +2579,23 @@ function scrollMessagesToBottom() {
 }
 
 function bindCopyButtons(scope = document) {
-  scope.querySelectorAll(".tool-btn").forEach((button) => {
+  scope.querySelectorAll(".message-tools .tool-btn").forEach((button) => {
     if (button.dataset.bound) return;
+    if (!button.matches('[aria-label="复制消息"]')) return;
     button.dataset.bound = "true";
     button.addEventListener("click", async () => {
       const bubble = button.closest(".message-body")?.querySelector(".bubble");
       if (!bubble) return;
       try {
         await navigator.clipboard.writeText(bubble.innerText);
-        const old = button.textContent;
-        button.textContent = "已复制";
-        setTimeout(() => button.textContent = old, 1000);
+        button.classList.add("is-copied");
+        button.setAttribute("aria-label", "已复制");
+        button.title = "已复制";
+        setTimeout(() => {
+          button.classList.remove("is-copied");
+          button.setAttribute("aria-label", "复制消息");
+          button.title = "复制消息";
+        }, 1000);
       } catch {}
     });
   });
@@ -1591,6 +2603,10 @@ function bindCopyButtons(scope = document) {
 
 function initials(name) {
   return String(name || "你").trim().slice(0, 2).toUpperCase();
+}
+
+function userAvatarInitial(name) {
+  return String(name || "你").trim().slice(0, 1).toUpperCase();
 }
 
 function formatTrust(value) {
@@ -1607,19 +2623,9 @@ els.openDrawerBtn.addEventListener("click", openDrawer);
 els.closeDrawerBtn.addEventListener("click", closeDrawer);
 els.scrim.addEventListener("click", closeDrawer);
 
-els.modelTrigger.addEventListener("click", (event) => {
-  event.stopPropagation();
-  els.modelMenu.classList.toggle("open");
-  els.accountMenu.classList.remove("open");
-  els.policyMenu.hidden = true;
-  els.policyBtn.setAttribute("aria-expanded", "false");
-  els.modelTrigger.setAttribute("aria-expanded", els.modelMenu.classList.contains("open"));
-});
-
 function toggleAccount(event) {
   event.stopPropagation();
   els.accountMenu.classList.toggle("open");
-  els.modelMenu.classList.remove("open");
   if (els.accountMenu.classList.contains("open")) positionAccountMenu();
 }
 
@@ -1629,8 +2635,13 @@ els.sidebarFooter.addEventListener("click", (event) => {
   toggleAccount(event);
 });
 els.accountMenu.addEventListener("click", (event) => event.stopPropagation());
-els.modelMenu.addEventListener("click", (event) => event.stopPropagation());
-els.policyMenu.addEventListener("click", (event) => event.stopPropagation());
+els.scopePopupBtn.addEventListener("click", toggleScopePopup);
+els.scopePopup.addEventListener("click", (event) => event.stopPropagation());
+els.chatModeBtn.addEventListener("click", toggleModePopup);
+els.modePopup.addEventListener("click", (event) => event.stopPropagation());
+els.modePopupList.querySelectorAll("[data-mode-option]").forEach((button) => {
+  button.addEventListener("click", () => setSelectedMode(button.dataset.modeOption));
+});
 document.addEventListener("click", closeMenus);
 window.addEventListener("resize", () => {
   if (els.accountMenu.classList.contains("open")) positionAccountMenu();
@@ -1640,36 +2651,31 @@ els.promptInput.addEventListener("input", () => {
   resizeComposer();
   updateSendState();
 });
-els.triageAgentInput.addEventListener("input", updateTriageState);
-
 els.composerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (pendingChatAbortController) {
+    abortPendingChat();
+    return;
+  }
   const text = els.promptInput.value.trim();
   if (!text) return;
+  const controller = new AbortController();
+  pendingChatAbortController = controller;
+  const mode = state.selectedMode === "triage" ? "triage" : "chat";
+  lockConversationMode(mode);
   els.promptInput.value = "";
   resizeComposer();
   updateSendState();
   try {
-    await ask(text);
+    if (state.selectedMode === "triage") await askTriage(text, { signal: controller.signal });
+    else await ask(text, { signal: controller.signal });
   } catch (error) {
-    showInlineError(error.message);
+    if (!isAbortError(error)) setStatus("失败", "error");
   } finally {
+    if (pendingChatAbortController === controller) pendingChatAbortController = null;
     updateSendState();
   }
 });
-
-els.triageAgentForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    await submitTriageAgent();
-  } catch (error) {
-    els.triageStatus.textContent = error.message;
-    addTriageAgentMessage("agent", error.message, "请求失败");
-  } finally {
-    updateTriageState();
-  }
-});
-
 els.authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
@@ -1710,7 +2716,7 @@ els.logout.addEventListener("click", async () => {
   clearThread();
 });
 
-els.scope.addEventListener("change", updateScopeHint);
+els.scope.addEventListener("change", handleScopeChange);
 els.reload.addEventListener("click", async () => {
   try {
     await loadSettings();
@@ -1725,16 +2731,6 @@ els.newChatBtn.addEventListener("click", () => {
   setRoute("chat");
   clearThread();
 });
-els.scopeFocusBtn.addEventListener("click", () => {
-  setRoute("scope");
-  closeDrawer();
-  els.scope.focus();
-});
-els.stateBtn.addEventListener("click", async () => {
-  setRoute("qa");
-  await loadPublicState();
-});
-els.policyBtn.addEventListener("click", togglePolicyMenu);
 els.triageReloadBtn.addEventListener("click", async () => {
   try {
     await loadTriageRecords();
@@ -1742,6 +2738,8 @@ els.triageReloadBtn.addEventListener("click", async () => {
     els.triageList.innerHTML = '<div class="qa-empty">' + error.message + '</div>';
   }
 });
+els.triageStatusFilter.addEventListener("change", renderTriageList);
+els.triageSearch.addEventListener("input", renderTriageList);
 els.accountsReloadBtn.addEventListener("click", async () => {
   try {
     await loadAccounts();
@@ -1778,14 +2776,6 @@ els.backupInstallScheduleBtn.addEventListener("click", async () => {
     els.backupScheduleInfo.textContent = error.message;
   }
 });
-els.shareBtn.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    const old = els.topTitle.textContent;
-    els.topTitle.textContent = "已复制本地链接";
-    setTimeout(() => els.topTitle.textContent = old, 1200);
-  } catch {}
-});
 els.historySearch.addEventListener("input", () => {
   const query = els.historySearch.value.trim().toLowerCase();
   els.historyList.querySelectorAll(".history-row").forEach((row) => {
@@ -1794,23 +2784,12 @@ els.historySearch.addEventListener("input", () => {
 });
 document.querySelectorAll(".nav-item").forEach((item) => {
   item.addEventListener("click", async () => {
-    const view = item.dataset.view;
-    setRoute(view);
-    closeDrawer();
-    if (view === "chat") {
-      els.promptInput.focus();
-    } else if (view === "scope") {
-      els.scope.focus();
-    } else if (view === "qa") {
-      await loadPublicState();
-    } else if (view === "triage") {
-      await loadTriageRecords();
-      updateTriageState();
-    } else if (view === "accounts") {
-      await loadAccounts();
-    } else if (view === "backup") {
-      await loadBackupSettings();
-    }
+    await navigateTo(item.dataset.view);
+  });
+});
+document.querySelectorAll(".route-back, .settings-link").forEach((item) => {
+  item.addEventListener("click", async () => {
+    await navigateTo(item.dataset.view);
   });
 });
 document.addEventListener("keydown", (event) => {
@@ -1827,6 +2806,9 @@ document.addEventListener("keydown", (event) => {
     els.composerForm.requestSubmit();
   }
 });
+window.addEventListener("message", (event) => {
+  handleSub2SSOMessage(event);
+});
 
 (async function init() {
   try {
@@ -1838,7 +2820,6 @@ document.addEventListener("keydown", (event) => {
     resizeComposer();
     updateCollapseLabel();
     updateSendState();
-    updateTriageState();
   } catch (error) {
     showInlineError(error.message);
   }

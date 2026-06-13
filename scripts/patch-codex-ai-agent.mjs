@@ -146,9 +146,10 @@ function bridgePatch() {
             : "medium"
         }, onEvent, (code) => {
           if (code === 0) {
+            const finalAnswer = answer.trim() || "知识库中未找到充分依据。";
             complete(resolve, {
-              answer: answer.trim() || "知识库中未找到充分依据。",
-              sources,
+              answer: finalAnswer,
+              sources: extractCitedSources(finalAnswer, sources),
               provider: "codex-ai-agent"
             });
             return;
@@ -180,6 +181,17 @@ function bridgePatch() {
     const text = String(value || "").trim();
     const index = text.lastIndexOf("/");
     return index > 0 ? text.slice(0, index) : "";
+  }
+
+  function extractCitedSources(answer, sources) {
+    const text = String(answer || "");
+    const seen = new Set();
+    return (sources || []).map((source) => String(source || "").trim()).filter(Boolean).filter((source) => {
+      if (seen.has(source)) return false;
+      seen.add(source);
+      const fileName = source.split("/").pop();
+      return text.includes(source) || (fileName && text.includes(fileName));
+    });
   }
 
   function buildBridgePrompt({ question, scope, context }) {

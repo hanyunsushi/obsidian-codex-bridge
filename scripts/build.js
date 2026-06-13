@@ -22,3 +22,8 @@ await esbuild.build({
 for (const name of ["manifest.json", "styles.css"]) {
   fs.copyFileSync(path.join(root, name), path.join(dist, name));
 }
+
+const assets = path.join(root, "src/web/assets");
+if (fs.existsSync(assets)) {
+  fs.cpSync(assets, path.join(dist, "assets"), { recursive: true });
+}

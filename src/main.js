@@ -1,6 +1,7 @@
 import { Plugin, PluginSettingTab, Setting, Notice } from "obsidian";
 import http from "node:http";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { backupScheduleInfo, installBackupLaunchAgent, normalizeBackupSchedule, scheduleToTime } from "./backup-scheduler.js";
 import { runCloudflareBackup } from "./cloudflare-backup.js";
@@ -8,13 +9,14 @@ import { mergeSettings } from "./core/config.js";
 import { computeComplexity } from "./core/complexity.js";
 import { askWithCodexAgent } from "./core/codex-agent.js";
 import { listUserMessages, listUserThreads, normalizeThreadId } from "./core/history.js";
-import { appendQaRecord, appendRiskReview } from "./core/qa.js";
-import { buildQaSuggestion, isKnowledgeGapMessage } from "./core/qa-suggestion.js";
+import { appendRiskReview } from "./core/qa.js";
+import { buildKnowledgeWritePreflightQuestion, buildQaPreflightQuestion, normalizeQaPreflightDecision, parseQaPreflightDecision } from "./core/qa-preflight.js";
+import { buildQaSuggestion, isKnowledgeGapMessage, isSubstantiveQaMessage } from "./core/qa-suggestion.js";
 import { searchMarkdownScope } from "./core/search.js";
 import { resolveScope } from "./core/scope.js";
 import { BridgeSqliteStore, createPluginDataWithSqlite, stateHasRows } from "./core/sqlite-store.js";
-import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2 } from "./core/sub2-auth.js";
-import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, resolvePromotionTarget } from "./core/triage.js";
+import { login2FAWithSub2, loginWithSub2, logoutWithSub2, registerWithSub2, sendVerifyCodeWithSub2, verifySub2SSOTicket } from "./core/sub2-auth.js";
+import { appendTriageInbox, appendTriagePromotion, normalizeTriageInput, removeTriageInboxEntry, replaceTriageInboxEntry, resolvePromotionTarget } from "./core/triage.js";
 import { buildKnowledgeTriageSkillContext, buildTriageAgentQuestion, normalizeTriageAgentDecision, parseTriageAgentDecision } from "./core/triage-agent.js";
 import { getUserTrust, recordUserRating, weightedAverage } from "./core/trust.js";
 import { deleteSecret, readSecret, writeSecret } from "./secret-store.js";
@@ -96,13 +98,18 @@ class ObsidianCodexBridgePlugin extends Plugin {
   }
 
   getSqlitePath() {
-    return path.join(this.getVaultRoot(), ".obsidian", "plugins", this.manifest.id, "bridge.sqlite");
+    return path.join(this.getPluginDir(), "bridge.sqlite");
+  }
+
+  getPluginDir() {
+    return path.join(this.getVaultRoot(), ".obsidian", "plugins", this.manifest.id);
   }
 
   async startServer() {
     const settings = this.getSettings();
     if (!settings.server.enabled) return;
     if (this.server) return;
+    this.assetVersion = String(Date.now());
 
     this.server = http.createServer((req, res) => this.route(req, res));
     await new Promise((resolve, reject) => {
@@ -125,9 +132,17 @@ class ObsidianCodexBridgePlugin extends Plugin {
   async route(req, res) {
     try {
       const url = new URL(req.url || "/", "http://127.0.0.1");
-      if (req.method === "GET" && url.pathname === "/") return this.sendText(res, indexHtml(), "text/html; charset=utf-8");
+      if (req.method === "GET" && url.pathname === "/") return this.sendText(res, indexHtml(this.assetVersion), "text/html; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/styles.css") return this.sendText(res, stylesCss(), "text/css; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/app.js") return this.sendText(res, appJs(), "application/javascript; charset=utf-8");
+      if (req.method === "GET" && url.pathname === "/assets/bridge-logo.png") {
+        const logo = fs.readFileSync(path.join(this.getPluginDir(), "assets", "bridge-logo.png"));
+        return this.sendBinary(res, logo, "image/png");
+      }
+      if (req.method === "GET" && url.pathname === "/assets/ccd-logo-thinking.js") {
+        const animation = fs.readFileSync(path.join(this.getPluginDir(), "assets", "ccd-logo-thinking.js"));
+        return this.sendBinary(res, animation, "application/javascript; charset=utf-8");
+      }
       if (req.method === "GET" && url.pathname === "/api/health") return this.sendJson(res, { ok: true, service: "obsidian-codex-bridge" });
       if (url.pathname.startsWith("/api/") && !this.authorize(req)) return this.sendJson(res, { error: "Unauthorized" }, 401);
       if (req.method === "GET" && url.pathname === "/api/auth/me") return this.handleAuthMe(req, res);
@@ -135,6 +150,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/auth/register") return await this.handleAuthRegister(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/login") return await this.handleAuthLogin(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/login/2fa") return await this.handleAuthLogin2FA(req, res);
+      if (req.method === "POST" && url.pathname === "/api/auth/sub2-sso") return await this.handleAuthSub2SSO(req, res);
       if (req.method === "POST" && url.pathname === "/api/auth/logout") return await this.handleAuthLogout(req, res);
       if (req.method === "GET" && url.pathname === "/api/settings") return this.sendJson(res, this.publicSettings());
       if (req.method === "PUT" && url.pathname === "/api/settings") return await this.handleSettings(req, res);
@@ -146,6 +162,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/admin/backup/schedule/install") return await this.handleAdminBackupScheduleInstall(req, res);
       if (req.method === "GET" && url.pathname === "/api/state") return this.sendJson(res, this.publicState());
       if (req.method === "GET" && url.pathname === "/api/history") return this.handleHistory(req, res);
+      if (req.method === "POST" && /^\/api\/history\/[^/]+\/pin$/.test(url.pathname)) return await this.handlePinHistory(req, res);
       if (req.method === "DELETE" && /^\/api\/history\/[^/]+$/.test(url.pathname)) return await this.handleDeleteHistory(req, res);
       if (req.method === "POST" && url.pathname === "/api/ask/stream") return await this.handleAskStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/rate") return await this.handleRate(req, res);
@@ -154,6 +171,10 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/api/triage/records") return this.handleTriageRecords(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/agent") return await this.handleTriageAgent(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/propose") return await this.handleTriagePropose(req, res);
+      if (req.method === "PUT" && /^\/api\/triage\/[^/]+$/.test(url.pathname)) return await this.handleTriageUpdate(req, res);
+      if (req.method === "POST" && /^\/api\/triage\/[^/]+\/reject$/.test(url.pathname)) return await this.handleTriageReject(req, res);
+      if (req.method === "POST" && /^\/api\/triage\/[^/]+\/withdraw$/.test(url.pathname)) return await this.handleTriageWithdraw(req, res);
+      if (req.method === "DELETE" && /^\/api\/triage\/[^/]+$/.test(url.pathname)) return await this.handleTriageDelete(req, res);
       if (req.method === "POST" && /^\/api\/triage\/[^/]+\/confirm$/.test(url.pathname)) return await this.handleTriageConfirm(req, res);
       if (req.method === "POST" && /^\/api\/triage\/[^/]+\/promote$/.test(url.pathname)) return await this.handleTriagePromote(req, res);
       return this.sendJson(res, { error: "Not found" }, 404);
@@ -235,6 +256,18 @@ class ObsidianCodexBridgePlugin extends Plugin {
       totpCode: body.totpCode,
     });
     const result = createSub2UserSession(this.getState(), auth);
+    result.user = this.publicRequestUser(this.getState().users[result.user.id]);
+    await this.saveAll();
+    this.sendJson(res, result);
+  }
+
+  async handleAuthSub2SSO(req, res) {
+    const body = await readJson(req);
+    const auth = await verifySub2SSOTicket({
+      baseUrl: this.getSettings().sub2.baseUrl,
+      ticket: body.ticket,
+    });
+    const result = createSub2UserSession(this.getState(), { user: auth.user });
     result.user = this.publicRequestUser(this.getState().users[result.user.id]);
     await this.saveAll();
     this.sendJson(res, result);
@@ -410,7 +443,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const write = (event, data) => writeSse(res, event, data);
     let heartbeat = setInterval(() => write("ping", { at: new Date().toISOString() }), 10000);
     const controller = new AbortController();
-    req.on("close", () => controller.abort());
+    res.on("close", () => controller.abort());
 
     try {
       const startedAt = Date.now();
@@ -504,27 +537,65 @@ class ObsidianCodexBridgePlugin extends Plugin {
 
     const knowledgeGap = isKnowledgeGapMessage(message);
     if (!knowledgeGap) throw Object.assign(new Error("QA write confirmation is only available for knowledge gaps."), { status: 400 });
+    if (!isSubstantiveQaMessage(message)) {
+      throw Object.assign(new Error("QA write confirmation requires substantive content."), { status: 400 });
+    }
 
     const user = state.users[userId];
     const userRating = message.ratings.slice().reverse().find((rating) => rating.userId === userId);
-    if (!message.qaFile) {
-      const record = {
-        ...message,
-        stars: userRating?.stars ?? "unrated",
-        averageRating: message.averageRating,
+    const force = body.force === true;
+    let triageRecord = message.qaTriageRecordId ? state.triageRecords?.[message.qaTriageRecordId] : null;
+    if (!message.qaTriageRecordId) {
+      const qaPreflight = await this.evaluateQaWritePreflight({ message, scope, settings });
+      message.qaPreflight = qaPreflight;
+      if (!qaPreflight.canWrite) {
+        if (!force) {
+          message.updatedAt = new Date().toISOString();
+          await this.saveAll();
+          throw Object.assign(new Error(`QA 写入已拦截：${qaPreflight.reason}`), { status: 409 });
+        }
+        qaPreflight.forced = true;
+        qaPreflight.forcedBy = userId;
+        qaPreflight.forcedAt = new Date().toISOString();
+      }
+      const input = createQaTriageInput({
+        message,
+        user: requestUser,
+        sourceType: "qa",
+        userRating,
         userTrust: user?.trust ?? getUserTrust(state, userId, settings),
-      };
-      message.qaFile = appendQaRecord({ scope, settings, record });
+        qaPreflight,
+      });
+      triageRecord = this.createTriageRecord({ user: requestUser, scope, settings, input });
+      if (!state.triageRecords) state.triageRecords = {};
+      state.triageRecords[triageRecord.id] = triageRecord;
+      message.qaTriageRecordId = triageRecord.id;
       message.updatedAt = new Date().toISOString();
-      state.qaRecords[message.id] = { ...record, qaFile: message.qaFile };
     }
 
     await this.saveAll();
     this.sendJson(res, {
-      message,
-      qaRecord: summaryRecord(state.qaRecords[message.id] || message),
+      message: summaryRecord(message),
+      qaRecord: triageRecord ? summaryTriageRecord(triageRecord) : null,
+      triageRecord: triageRecord ? summaryTriageRecord(triageRecord) : null,
       user: this.publicRequestUser(user),
     });
+  }
+
+  async evaluateQaWritePreflight({ message, scope, settings }) {
+    const question = `${message.question || ""}\n${message.answer || ""}`.trim();
+    const context = searchMarkdownScope({ scope, question, settings });
+    const result = await askWithCodexAgent({
+      app: this.app,
+      settings,
+      scope,
+      question: buildQaPreflightQuestion({ scope, message, context }),
+      context,
+    });
+    return {
+      ...normalizeQaPreflightDecision(parseQaPreflightDecision(result.answer)),
+      provider: result.provider,
+    };
   }
 
   async handleQaDismiss(req, res) {
@@ -571,8 +642,12 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
     assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
     const input = String(body.message || "").trim();
+    const threadId = normalizeThreadId(body.threadId) || `thread_${crypto.randomUUID()}`;
     if (!input) throw Object.assign(new Error("Triage agent message is required."), { status: 400 });
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
 
+    const startedAt = Date.now();
     const context = [
       buildKnowledgeTriageSkillContext(),
       ...searchMarkdownScope({ scope, question: input, settings }),
@@ -584,7 +659,9 @@ class ObsidianCodexBridgePlugin extends Plugin {
       scope,
       question,
       context,
+      signal: controller.signal,
     });
+    if (controller.signal.aborted) return;
     const decision = normalizeTriageAgentDecision({
       decision: parseTriageAgentDecision(result.answer),
       fallbackReply: result.answer,
@@ -593,12 +670,48 @@ class ObsidianCodexBridgePlugin extends Plugin {
     });
 
     let record = null;
+    let writePreflight = null;
     if (decision.shouldWrite) {
+      writePreflight = await this.evaluateKnowledgeWritePreflight({ scope, settings, input: decision });
+      decision.writePreflight = writePreflight;
+      if (!writePreflight.canWrite) {
+        this.sendJson(res, {
+          reply: `写入已拦截：${writePreflight.reason}`,
+          decision: {
+            shouldWrite: false,
+            tag: decision.tag,
+            maturity: decision.maturity,
+            usage: decision.usage,
+            writePreflight,
+          },
+          record: null,
+          sources: result.sources || [],
+          provider: result.provider,
+        }, 409);
+        return;
+      }
       record = this.createTriageRecord({ user, scope, settings, input: decision });
       if (!state.triageRecords) state.triageRecords = {};
       state.triageRecords[record.id] = record;
-      await this.saveAll();
     }
+
+    const message = this.buildMessage({
+      userId: user.id,
+      scope,
+      question: input,
+      result: {
+        answer: decision.reply,
+        sources: result.sources || [],
+        provider: result.provider,
+      },
+      startedAt,
+      threadId,
+      mode: "triage",
+      qaSuggestion: { knowledgeGap: false, canConfirm: false, dismissed: false, reason: "triage_mode" },
+    });
+    message.triageRecordId = record?.id || null;
+    state.messages[message.id] = message;
+    await this.saveAll();
 
     this.sendJson(res, {
       reply: decision.reply,
@@ -609,6 +722,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
         usage: decision.usage,
       },
       record: record ? summaryTriageRecord(record) : null,
+      message: summaryRecord(message),
       sources: result.sources || [],
       provider: result.provider,
     }, record ? 201 : 200);
@@ -622,6 +736,11 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
     assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
     const input = normalizeTriageInput(body, settings);
+    const writePreflight = await this.evaluateKnowledgeWritePreflight({ scope, settings, input });
+    input.writePreflight = writePreflight;
+    if (!writePreflight.canWrite) {
+      throw Object.assign(new Error(`知识写入已拦截：${writePreflight.reason}`), { status: 409 });
+    }
     const record = this.createTriageRecord({ user, scope, settings, input });
     if (!state.triageRecords) state.triageRecords = {};
     state.triageRecords[record.id] = record;
@@ -655,6 +774,102 @@ class ObsidianCodexBridgePlugin extends Plugin {
     return record;
   }
 
+  async handleTriageUpdate(req, res) {
+    const body = await readJson(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const user = this.requireRequestUser(req);
+    const record = this.getTriageRecordFromPath(req, /^\/api\/triage\/([^/]+)$/);
+    const scope = resolveScope(settings, record.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    if (!isAdminUser(user) && record.userId !== user.id) {
+      throw Object.assign(new Error("User is not allowed to edit this triage record."), { status: 403 });
+    }
+    if (record.status === "promoted" || record.status === "deleted") {
+      throw Object.assign(new Error("Promoted or deleted triage records cannot be edited."), { status: 400 });
+    }
+
+    const input = normalizeTriageInput(body, settings);
+    record.content = input.content;
+    record.usage = input.usage;
+    record.source = input.source;
+    record.tag = input.tag;
+    record.maturity = input.maturity;
+    if (record.status === "written" && record.inboxFile) {
+      const result = replaceTriageInboxEntry({ scope, settings, record });
+      record.inboxFile = result.file;
+    }
+    record.updatedAt = new Date().toISOString();
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: "已更新 triage 记录。" });
+  }
+
+  async handleTriageReject(req, res) {
+    const body = await readJson(req);
+    const admin = this.requireAdminUser(req);
+    const record = this.getTriageRecordFromPath(req, /^\/api\/triage\/([^/]+)\/reject$/);
+    const now = new Date().toISOString();
+    if (record.status === "pending_write") {
+      record.status = "rejected";
+      record.rejectedBy = admin.id;
+      record.rejectedAt = now;
+      record.rejectionReason = String(body.reason || "").trim();
+    } else if (record.status === "pending_promotion") {
+      record.status = "written";
+      record.rejectedBy = admin.id;
+      record.rejectedAt = now;
+      record.rejectionReason = String(body.reason || "").trim();
+    } else {
+      throw Object.assign(new Error("Only pending triage records can be rejected."), { status: 400 });
+    }
+    record.updatedAt = now;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: "已驳回。" });
+  }
+
+  async handleTriageWithdraw(req, res) {
+    const user = this.requireRequestUser(req);
+    const state = this.getState();
+    const settings = this.getSettings();
+    const record = this.getTriageRecordFromPath(req, /^\/api\/triage\/([^/]+)\/withdraw$/);
+    const scope = resolveScope(settings, record.scopeId, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    if (!isAdminUser(user) && record.userId !== user.id) {
+      throw Object.assign(new Error("User is not allowed to withdraw this triage record."), { status: 403 });
+    }
+    if (record.status !== "pending_write" && record.status !== "pending_promotion") {
+      throw Object.assign(new Error("Only pending triage records can be withdrawn."), { status: 400 });
+    }
+    const now = new Date().toISOString();
+    if (record.status === "pending_promotion") {
+      record.status = "written";
+      record.promotionTarget = null;
+      record.promotionNote = "";
+      record.promotionRequestedBy = null;
+      record.promotionRequestedAt = null;
+    } else {
+      record.status = "withdrawn";
+    }
+    record.withdrawnBy = user.id;
+    record.withdrawnAt = now;
+    record.updatedAt = now;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: "已撤回。" });
+  }
+
+  async handleTriageDelete(req, res) {
+    const admin = this.requireAdminUser(req);
+    const record = this.getTriageRecordFromPath(req, /^\/api\/triage\/([^/]+)$/);
+    const removed = removeTriageInboxEntry({ record });
+    record.status = "deleted";
+    record.deletedBy = admin.id;
+    record.deletedAt = new Date().toISOString();
+    record.inboxRemoval = removed;
+    record.updatedAt = record.deletedAt;
+    await this.saveAll();
+    this.sendJson(res, { record: summaryTriageRecord(record), message: removed.removed ? "已删除记录和 inbox 条目。" : "已删除记录。" });
+  }
+
   async handleTriageConfirm(req, res) {
     const admin = this.requireAdminUser(req);
     const state = this.getState();
@@ -667,12 +882,20 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const now = new Date().toISOString();
 
     if (record.status === "pending_write") {
+      const writePreflight = await this.evaluateKnowledgeWritePreflight({ scope, settings, input: record });
+      record.writePreflight = writePreflight;
+      if (!writePreflight.canWrite) {
+        record.updatedAt = now;
+        await this.saveAll();
+        throw Object.assign(new Error(`知识写入已拦截：${writePreflight.reason}`), { status: 409 });
+      }
       record.inboxFile = appendTriageInbox({ scope, settings, record });
       record.status = "written";
       record.confirmedBy = admin.id;
       record.confirmedAt = now;
     } else if (record.status === "pending_promotion") {
       record.promotionFile = appendTriagePromotion({ scope, record, targetPath: record.promotionTarget, adminUser: admin });
+      record.inboxRemoval = removeTriageInboxEntry({ record });
       record.status = "promoted";
       record.promotionConfirmedBy = admin.id;
       record.promotionConfirmedAt = now;
@@ -683,6 +906,30 @@ class ObsidianCodexBridgePlugin extends Plugin {
     record.updatedAt = now;
     await this.saveAll();
     this.sendJson(res, { record: summaryTriageRecord(record), message: "管理员确认完成。" });
+  }
+
+  async evaluateKnowledgeWritePreflight({ scope, settings, input }) {
+    const candidate = normalizeTriageInput(input, settings);
+    const question = [candidate.content, candidate.usage, candidate.source, candidate.tag].filter(Boolean).join("\n");
+    const context = searchMarkdownScope({ scope, question, settings });
+    const result = await askWithCodexAgent({
+      app: this.app,
+      settings,
+      scope,
+      question: buildKnowledgeWritePreflightQuestion({
+        scope,
+        candidate: {
+          type: candidate.sourceType || "knowledge-triage",
+          ...candidate,
+        },
+        context,
+      }),
+      context,
+    });
+    return {
+      ...normalizeQaPreflightDecision(parseQaPreflightDecision(result.answer)),
+      provider: result.provider,
+    };
   }
 
   async handleTriagePromote(req, res) {
@@ -707,6 +954,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
     if (isAdminUser(user)) {
       record.promotionTarget = targetPath;
       record.promotionFile = appendTriagePromotion({ scope, record, targetPath, adminUser: user });
+      record.inboxRemoval = removeTriageInboxEntry({ record });
       record.status = "promoted";
       record.promotionRequestedBy = user.id;
       record.promotionRequestedAt = now;
@@ -725,12 +973,21 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, { record: summaryTriageRecord(record), message: record.status === "promoted" ? "已晋升到正式文档。" : "已提交管理员确认晋升。" });
   }
 
-  buildMessage({ userId, scope, question, result, startedAt, threadId }) {
+  getTriageRecordFromPath(req, pattern) {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const id = decodeURIComponent(url.pathname.match(pattern)?.[1] || "");
+    const record = this.getState().triageRecords?.[id];
+    if (!record) throw Object.assign(new Error("Triage record not found."), { status: 404 });
+    return record;
+  }
+
+  buildMessage({ userId, scope, question, result, startedAt, threadId, mode = "chat", qaSuggestion = null }) {
     const message = {
       id: `msg_${crypto.randomUUID()}`,
       threadId,
       userId,
       scopeId: scope.id,
+      mode,
       question,
       answer: result.answer,
       sources: result.sources,
@@ -743,7 +1000,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       qaFile: null,
       risk: null,
     };
-    message.qaSuggestion = buildQaSuggestion({ message });
+    message.qaSuggestion = qaSuggestion || buildQaSuggestion({ message });
     return message;
   }
 
@@ -770,6 +1027,39 @@ class ObsidianCodexBridgePlugin extends Plugin {
     const messages = listUserMessages({ state, settings, user, limit: 50 });
     const threads = listUserThreads({ state, settings, user, limit: 50 });
     this.sendJson(res, {
+      threads: threads.map(summaryThread),
+      messages: messages.map(summaryRecord),
+    });
+  }
+
+  async handlePinHistory(req, res) {
+    const user = this.requireRequestUser(req);
+    const body = await readJson(req);
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const match = url.pathname.match(/^\/api\/history\/([^/]+)\/pin$/);
+    const threadId = normalizeThreadId(decodeURIComponent(match?.[1] || ""));
+    if (!threadId) throw Object.assign(new Error("Invalid history thread id."), { status: 400 });
+
+    const state = this.getState();
+    const settings = this.getSettings();
+    const thread = listUserThreads({ state, settings, user, limit: Number.MAX_SAFE_INTEGER })
+      .find((item) => item.id === threadId);
+    if (!thread) throw Object.assign(new Error("History thread not found."), { status: 404 });
+
+    if (!state.historyPins) state.historyPins = {};
+    if (!state.historyPins[user.id]) state.historyPins[user.id] = {};
+    if (body.pinned === true) {
+      state.historyPins[user.id][threadId] = new Date().toISOString();
+    } else {
+      delete state.historyPins[user.id][threadId];
+    }
+    await this.saveAll();
+
+    const messages = listUserMessages({ state, settings, user, limit: 50 });
+    const threads = listUserThreads({ state, settings, user, limit: 50 });
+    this.sendJson(res, {
+      pinnedThreadId: threadId,
+      pinned: body.pinned === true,
       threads: threads.map(summaryThread),
       messages: messages.map(summaryRecord),
     });
@@ -834,8 +1124,24 @@ class ObsidianCodexBridgePlugin extends Plugin {
   }
 
   sendText(res, data, type) {
-    res.writeHead(200, { "Content-Type": type });
+    res.writeHead(200, {
+      "Content-Type": type,
+      "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      "Pragma": "no-cache",
+      "Expires": "0",
+    });
     res.end(data);
+  }
+
+  sendBinary(res, body, contentType) {
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Content-Length": body.length,
+      "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      "Pragma": "no-cache",
+      "Expires": "0",
+    });
+    res.end(body);
   }
 }
 
@@ -931,6 +1237,7 @@ function summaryRecord(record) {
     threadId: record.threadId,
     userId: record.userId,
     scopeId: record.scopeId,
+    mode: record.mode || "chat",
     question: record.question,
     answer: record.answer,
     sources: record.sources,
@@ -939,6 +1246,8 @@ function summaryRecord(record) {
     elapsedMs: record.elapsedMs,
     averageRating: record.averageRating,
     qaFile: record.qaFile,
+    qaTriageRecordId: record.qaTriageRecordId,
+    qaPreflight: record.qaPreflight,
     qaDismissed: record.qaDismissed === true,
     qaDismissedAt: record.qaDismissedAt,
     risk: record.risk,
@@ -955,6 +1264,9 @@ function summaryThread(thread) {
     createdAt: thread.createdAt,
     updatedAt: thread.updatedAt,
     messageCount: thread.messageCount,
+    mode: thread.mode || "chat",
+    pinned: thread.pinned === true,
+    pinnedAt: thread.pinnedAt || null,
     messages: thread.messages.map(summaryRecord),
   };
 }
@@ -969,18 +1281,62 @@ function summaryTriageRecord(record) {
     content: record.content,
     usage: record.usage,
     source: record.source,
+    sourceType: record.sourceType,
+    sourceMessageId: record.sourceMessageId,
     tag: record.tag,
     maturity: record.maturity,
+    writePreflight: record.writePreflight,
+    qaPreflight: record.qaPreflight,
+    qaMeta: record.qaMeta,
     inboxFile: record.inboxFile,
     promotionTarget: record.promotionTarget,
     promotionFile: record.promotionFile,
     promotionNote: record.promotionNote,
     confirmedBy: record.confirmedBy,
     confirmedAt: record.confirmedAt,
+    rejectedBy: record.rejectedBy,
+    rejectedAt: record.rejectedAt,
+    rejectionReason: record.rejectionReason,
+    withdrawnBy: record.withdrawnBy,
+    withdrawnAt: record.withdrawnAt,
+    deletedBy: record.deletedBy,
+    deletedAt: record.deletedAt,
+    inboxRemoval: record.inboxRemoval,
     promotionConfirmedBy: record.promotionConfirmedBy,
     promotionConfirmedAt: record.promotionConfirmedAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+  };
+}
+
+function createQaTriageInput({ message, user, sourceType, userRating, userTrust, qaPreflight }) {
+  const question = String(message.question || "").trim();
+  const answer = String(message.answer || "").trim();
+  const sources = Array.isArray(message.sources) && message.sources.length ? message.sources.join("；") : "无";
+  return {
+    sourceType: sourceType || "qa",
+    sourceMessageId: message.id,
+    content: [
+      `Q: ${question || "未命名问题"}`,
+      "",
+      `A: ${answer || "未生成答案"}`,
+    ].join("\n"),
+    usage: "聊天问答触发的知识库空白沉淀；后续回答同义问题前，应先核查该条目是否已被管理员确认、修订或晋升。",
+    source: `QA 确认：${user?.displayName || user?.loginName || user?.id || "unknown"}`,
+    tag: "#问答沉淀",
+    maturity: "observed",
+    qaPreflight,
+    qaMeta: {
+      question,
+      answer,
+      sources,
+      provider: message.provider || "",
+      complexity: message.complexity,
+      stars: userRating?.stars ?? "unrated",
+      averageRating: message.averageRating,
+      userTrust,
+      createdAt: message.createdAt,
+    },
   };
 }
 
