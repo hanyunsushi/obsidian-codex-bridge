@@ -2384,6 +2384,25 @@ function allowedSub2Origin() {
   }
 }
 
+function postSub2ParentMessage(type, payload = {}) {
+  if (!window.parent || window.parent === window) return;
+  const origins = allowedSub2Origins();
+  try {
+    const referrerOrigin = document.referrer ? new URL(document.referrer).origin : "";
+    if (origins.has(referrerOrigin)) {
+      window.parent.postMessage({ type, ...payload }, referrerOrigin);
+      return;
+    }
+  } catch {}
+  origins.forEach((origin) => {
+    window.parent.postMessage({ type, ...payload }, origin);
+  });
+}
+
+function announceSub2BridgeReady() {
+  postSub2ParentMessage("obsidian-bridge:ready");
+}
+
 async function handleSub2SSOMessage(event) {
   if (!allowedSub2Origins().has(event.origin)) return;
   const data = event.data || {};
@@ -2394,6 +2413,7 @@ async function handleSub2SSOMessage(event) {
       body: JSON.stringify({ ticket: data.ticket }),
     });
     finishAuth(result, { silent: true });
+    postSub2ParentMessage("obsidian-bridge:sso-complete");
   } catch (error) {
     showInlineError(error.message);
   }
@@ -2813,6 +2833,7 @@ window.addEventListener("message", (event) => {
 (async function init() {
   try {
     await loadSettings();
+    announceSub2BridgeReady();
     await loadCurrentUser();
     await loadPublicState();
     await loadTriageRecords();

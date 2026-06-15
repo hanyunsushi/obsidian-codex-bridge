@@ -51,15 +51,21 @@ test("web UI accepts Sub2 iframe SSO tickets only from trusted Sub2 origins", ()
   assert.match(js, /addOrigin\("http:\/\/localhost:8080"\)/);
   assert.match(js, /function allowedSub2Origin\(\)/);
   assert.match(js, /state\.settings\?\.sub2\?\.frontendUrl \|\| "http:\/\/127\.0\.0\.1:8080"/);
+  assert.match(js, /function postSub2ParentMessage\(type, payload = \{\}\)/);
+  assert.match(js, /window\.parent\.postMessage\(\{ type, \.\.\.payload \}, origin\)/);
+  assert.match(js, /function announceSub2BridgeReady\(\)/);
+  assert.match(js, /postSub2ParentMessage\("obsidian-bridge:ready"\)/);
   assert.match(js, /function handleSub2SSOMessage\(event\)/);
   assert.match(js, /!allowedSub2Origins\(\)\.has\(event\.origin\)/);
   assert.match(js, /data\.type !== "sub2api:creepee-sso" \|\| !data\.ticket/);
   assert.match(js, /api\("\/api\/auth\/sub2-sso"/);
   assert.match(js, /body: JSON\.stringify\(\{ ticket: data\.ticket \}\)/);
   assert.match(js, /finishAuth\(result, \{ silent: true \}\)/);
+  assert.match(js, /postSub2ParentMessage\("obsidian-bridge:sso-complete"\)/);
   assert.match(js, /function finishAuth\(result, options = \{\}\)/);
   assert.match(js, /if \(!options\.silent\) showToast\("登录成功", "success"\)/);
   assert.match(js, /window\.addEventListener\("message"/);
+  assert.match(js, /await loadSettings\(\);\s+announceSub2BridgeReady\(\);/);
 });
 
 test("sidebar keeps one account entry and supports collapsed icon rail", () => {
