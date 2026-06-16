@@ -22,6 +22,7 @@ const state = {
   authMode: "login",
   pending2FA: null,
   route: "chat",
+  pendingStoppedEdit: null,
 };
 
 const CLAUDE_THINKING_VERBS = Object.freeze([
@@ -217,6 +218,8 @@ const CLAUDE_THINKING_VERBS = Object.freeze([
 let activeThoughtTimer = null;
 let lastThinkingVerb = "";
 let lastCcdLogoThinkingState = "";
+let ccdLogoThinkingQueue = [];
+const CCD_THINKING_SPEED_MULTIPLIER = 2;
 const CCD_LOGO_THINKING_STATES = Object.freeze([
   "thinking",
   "waiting",
@@ -473,12 +476,26 @@ function loadCcdLogoThinkingAnimations() {
   return ccdLogoThinkingPromise;
 }
 
-function pickCcdLogoThinkingState() {
-  let next = CCD_LOGO_THINKING_STATES[Math.floor(Math.random() * CCD_LOGO_THINKING_STATES.length)] || "thinking";
-  if (next === lastCcdLogoThinkingState && CCD_LOGO_THINKING_STATES.length > 1) {
-    const index = (CCD_LOGO_THINKING_STATES.indexOf(next) + 3) % CCD_LOGO_THINKING_STATES.length;
-    next = CCD_LOGO_THINKING_STATES[index];
+function shuffleCcdLogoThinkingStates(states) {
+  const pool = [...states];
+  for (let index = pool.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
+  return pool;
+}
+
+function refillCcdLogoThinkingQueue() {
+  const pool = shuffleCcdLogoThinkingStates(CCD_LOGO_THINKING_STATES);
+  if (pool[0] === lastCcdLogoThinkingState && pool.length > 1) {
+    pool.push(pool.shift());
+  }
+  ccdLogoThinkingQueue = pool;
+}
+
+function pickCcdLogoThinkingState() {
+  if (!ccdLogoThinkingQueue.length) refillCcdLogoThinkingQueue();
+  const next = ccdLogoThinkingQueue.shift() || "thinking";
   lastCcdLogoThinkingState = next;
   return next;
 }
@@ -502,7 +519,7 @@ function createCcdThinkingObject(extraClass = "") {
     frames.innerHTML = animation.svg;
     node.style.aspectRatio = String(animation.width || 100) + " / " + String(animation.height || 100);
     node.style.setProperty("--ccd-thinking-frames", String(frameCount));
-    node.style.setProperty("--ccd-thinking-duration", String(frameCount * speed) + "ms");
+    node.style.setProperty("--ccd-thinking-duration", String(frameCount * speed * CCD_THINKING_SPEED_MULTIPLIER) + "ms");
     node.style.setProperty("--ccd-thinking-end", "-" + String(((frameCount - 1) * 100 / frameCount).toFixed(6)) + "%");
     node.replaceChildren(frames);
   }).catch(() => {
@@ -713,6 +730,13 @@ function lockConversationMode(mode = state.selectedMode) {
   state.selectedMode = state.currentThreadMode;
   state.threadLocked = true;
   renderModePopup();
+}
+
+function consumePendingStoppedEdit(mode) {
+  const edit = state.pendingStoppedEdit;
+  state.pendingStoppedEdit = null;
+  if (!edit || edit.mode !== mode || !edit.node?.isConnected) return null;
+  return edit;
 }
 
 function visibleScopes() {
@@ -951,7 +975,7 @@ function updateScopeHint() {
     if (els.scopeChangeNotice) els.scopeChangeNotice.textContent = "当前没有可切换范围。";
     if (els.scopePopupLabel) els.scopePopupLabel.textContent = "知识范围";
     if (els.scopePopupHint) els.scopePopupHint.textContent = state.user ? "当前账号暂无可访问知识范围。" : "登录后显示可访问范围。";
-    if (state.route === "chat") els.topTitle.textContent = "Obsidian Codex Bridge";
+    if (state.route === "chat") els.topTitle.textContent = "Creepee";
     updateSendState();
     return;
   }
@@ -959,7 +983,7 @@ function updateScopeHint() {
   if (els.scopeChangeNotice) els.scopeChangeNotice.textContent = "当前范围：" + (scope.label || scope.id);
   if (els.scopePopupLabel) els.scopePopupLabel.textContent = scope.label || scope.id;
   if (els.scopePopupHint) els.scopePopupHint.textContent = scope.description || scope.path || "选择后用于后续提问。";
-  if (state.route === "chat") els.topTitle.textContent = "Obsidian Codex Bridge";
+  if (state.route === "chat") els.topTitle.textContent = "Creepee";
 }
 
 function handleScopeChange() {
@@ -1113,7 +1137,7 @@ function updateSendState() {
   const hasScope = Boolean(els.scope.value) && !els.scope.disabled;
   els.sendBtn.disabled = !state.user || !hasText || !hasScope;
   els.promptInput.placeholder = state.user
-    ? (state.selectedMode === "triage" ? "把需要沉淀的事实、流程或客户问答发给 Creepee..." : "向 Obsidian Codex 提问...")
+    ? (state.selectedMode === "triage" ? "把需要沉淀的事实、流程或客户问答发给 Creepee..." : "开始和Creepee聊聊吧")
     : "请先登录 Creeperxco 账号";
   if (!state.user) {
     els.composerNote.textContent = "请先登录 Creeperxco 账号。";
@@ -1132,7 +1156,7 @@ function resizeComposer() {
 }
 
 function emptyStateHtml() {
-  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark"><img class="welcome-logo" src="/assets/bridge-logo.png" alt=""></div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合整理成可复用的处理口径。</span></button></div></div></div>';
+  return '<div class="empty-state" id="emptyState"><div class="welcome"><div class="welcome-mark"><img class="welcome-logo" src="/assets/bridge-logo.png" alt=""></div><h1>今天查询哪个知识库？</h1><p>选择范围后提问。Creepee会检索当前 Obsidian 片段后回答，并列出依据文件。</p><div class="prompt-grid"><button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button"><strong>概括知识库要点</strong><span>从选定范围检索并总结关键信息。</span></button><button class="prompt-card" data-prompt="请根据知识库回答这个问题，并在最后列出依据文件。" type="button"><strong>带依据问答</strong><span>要求回答末尾显示实际使用来源。</span></button><button class="prompt-card" data-prompt="请检查知识库中是否有相关内容，不足请说明缺口。" type="button"><strong>核查资料缺口</strong><span>找不到依据时直接说明需要补充什么。</span></button><button class="prompt-card" data-prompt="请把这个复杂问题拆成判断步骤、风险点和处理建议。" type="button"><strong>拆解复杂问题</strong><span>适合整理成可复用的处理口径。</span></button></div></div></div>';
 }
 
 function newThreadId() {
@@ -1144,6 +1168,7 @@ function clearThread() {
   state.currentThreadId = newThreadId();
   state.threadLocked = false;
   state.currentThreadMode = state.selectedMode;
+  state.pendingStoppedEdit = null;
   els.thread.innerHTML = emptyStateHtml();
   els.chatView.classList.add("is-empty");
   els.topTitle.textContent = "新问答";
@@ -1170,275 +1195,14 @@ function removeEmptyState() {
   els.chatView.classList.remove("is-empty");
 }
 
-const CREEPEE_SPRITE = Object.freeze({
-  G: 40,
-  cx: 19.37,
-  cy: 23.48,
-  g: [
-    "0000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000",
-    "0000000000000000330000000000000000000000",
-    "0000000000000000123000030000000000000000",
-    "0000000000000001231003310000000000000000",
-    "0000000000000011321031110000000000000000",
-    "0000000000000021101011110000000000000000",
-    "0000000000000021111011110000000000000000",
-    "0000000000000011111011110000000000000000",
-    "0000000000000011111011110000000000000000",
-    "0000000000000021111011110000000000000000",
-    "0000000000000021111011110000000000000000",
-    "0000000000000021111011110000000000000000",
-    "0000000000000021111011130000000000000000",
-    "0000000000000031111011113300000000000000",
-    "0000000000003311112021111100000000000000",
-    "0000000000033111120002111100000000000000",
-    "0000000000011112000300021100000000000000",
-    "0000000000011110033133021100000000000000",
-    "0000000000011110011111021130000000000000",
-    "0000000000311110011111021113300000000000",
-    "0000000003111110011111021111130000000000",
-    "0000000331111120021112001111111300000000",
-    "0000003111112003000200000211111130000000",
-    "0000011111200331330003330022111111300000",
-    "0000002112003111113331113300211111100000",
-    "0000000000331111111111111230002111100000",
-    "0000000003111111111111121313300211100000",
-    "0000000311111111200211211111133002100000",
-    "0000000111111112000020002111111300200000",
-    "0000022211111200000000000021111133000000",
-    "0000002311112000000000000002111121000000",
-    "0000000111200000000000000000021132120000",
-    "0000000120000000000000000000000210200000",
-    "0000000200000000000000000000000020000000",
-    "0000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000"
-  ],
-  p: [
-    "........................................",
-    "........................................",
-    "........................................",
-    "........................................",
-    "........................................",
-    "................UU......................",
-    "................UUU....U................",
-    "...............UUUU..UUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUU.U.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUU................",
-    "..............UUUUU.UUUUUU..............",
-    "............UUUUUUU.UUUUUU..............",
-    "...........LUUUUUU...UUUUU..............",
-    "...........LLLUU...C...UUR..............",
-    "...........LLLL..CCCCC.RRR..............",
-    "...........LLLL..CCCCC.CRRR.............",
-    "..........LLLLL..CCCCC.CRRRRR...........",
-    ".........LLLLLL..CCCCC.CRRRRRR..........",
-    ".......LLLLLLLL..CCCCC..RRRRRRRR........",
-    "......LLLLLLL..L...C.....RRRRRRRR.......",
-    ".....LLLLLL..LLLLL...RRR..RRRRRRRRR.....",
-    "......LLLL..LLLLLLLRRRRRRR..RRRRRRR.....",
-    "..........LLLLLLLLLRRRRRRRR...RRRRR.....",
-    ".........LLLLLLLLLLRRRRRRRRRR..RRRR.....",
-    ".......LLLLLLLLLL..RRRRRRRRRRRR..RR.....",
-    ".......LLLLLLLLL....R...RRRRRRRR..R.....",
-    ".....LLLLLLLLL............RRRRRRRR......",
-    "......LLLLLLL..............RRRRRRR......",
-    ".......LLLL..................RRRRRRR....",
-    ".......LL......................RR.R.....",
-    ".......L........................R.......",
-    "........................................",
-    "........................................"
-  ]
-});
-
-let creepeeSpriteParts = null;
-const creepeeAvatarControllers = new WeakMap();
-
-function getCreepeeSpriteParts() {
-  if (creepeeSpriteParts) return creepeeSpriteParts;
-  const parts = { U: [], L: [], R: [], C: [] };
-  for (let y = 0; y < CREEPEE_SPRITE.G; y += 1) {
-    for (let x = 0; x < CREEPEE_SPRITE.G; x += 1) {
-      const v = CREEPEE_SPRITE.g[y][x];
-      if (v === "0") continue;
-      const part = CREEPEE_SPRITE.p[y][x];
-      if (parts[part]) parts[part].push({ x, y, v });
-    }
-  }
-  creepeeSpriteParts = parts;
-  return parts;
-}
-
-function mixCreepeeColor(a, b, amount) {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const ar = (pa >> 16) & 255;
-  const ag = (pa >> 8) & 255;
-  const ab = pa & 255;
-  const br = (pb >> 16) & 255;
-  const bg = (pb >> 8) & 255;
-  const bb = pb & 255;
-  const rr = Math.round(ar + (br - ar) * amount);
-  const rg = Math.round(ag + (bg - ag) * amount);
-  const rb = Math.round(ab + (bb - ab) * amount);
-  return "#" + ((1 << 24) + (rr << 16) + (rg << 8) + rb).toString(16).slice(1);
-}
-
-function creepeeAvatarHtml(action = "idle") {
-  return '<button class="creepee-avatar" type="button" aria-label="Creepee 像素头像" title="Creepee"><canvas class="creepee-avatar-canvas" width="120" height="120" data-creepee-action="' + action + '"></canvas></button>';
-}
-
 function assistantAvatarHtml(options = {}) {
-  if (options.mode === "triage") return '<div class="message-avatar creepee-message-avatar">' + creepeeAvatarHtml(options.avatarAction || "idle") + '</div>';
   return '<div class="message-avatar"><img class="message-logo" src="/assets/bridge-logo.png" alt=""></div>';
 }
-
-function initializeCreepeeAvatars(root = document) {
-  root.querySelectorAll(".creepee-avatar-canvas").forEach((canvas) => {
-    if (creepeeAvatarControllers.has(canvas)) return;
-    const controller = createCreepeeAvatarController(canvas);
-    creepeeAvatarControllers.set(canvas, controller);
-    const button = canvas.closest(".creepee-avatar");
-    button?.addEventListener("click", () => {
-      const previous = canvas.dataset.creepeeAction || "idle";
-      setCreepeeAvatarAction(canvas, "wave");
-      clearTimeout(canvas._creepeeWaveTimer);
-      canvas._creepeeWaveTimer = setTimeout(() => {
-        if (canvas.dataset.creepeeAction === "wave") setCreepeeAvatarAction(canvas, previous === "charge" ? "charge" : "idle");
-      }, 1100);
-    });
-  });
-}
-
-function setCreepeeAvatarAction(target, action) {
-  const canvas = target?.matches?.(".creepee-avatar-canvas")
-    ? target
-    : target?.querySelector?.(".creepee-avatar-canvas");
-  if (!canvas) return;
-  const next = action === "charge" || action === "wave" ? action : "idle";
-  canvas.dataset.creepeeAction = next;
-  creepeeAvatarControllers.get(canvas)?.setAction(next);
-}
-
-function createCreepeeAvatarController(canvas) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return { setAction() {}, stop() {} };
-  const parts = getCreepeeSpriteParts();
-  const palette = { "1": "#e8643c", "2": "#963a1e", "3": "#f6906a" };
-  const flash = "#fff1e6";
-  let action = canvas.dataset.creepeeAction || "idle";
-  let frame = 0;
-  let raf = 0;
-
-  function colorFor(cell, glow) {
-    const base = palette[cell.v] || palette["1"];
-    return glow > 0 ? mixCreepeeColor(base, flash, glow) : base;
-  }
-
-  function drawCell(cell, px, glow) {
-    ctx.fillStyle = colorFor(cell, glow);
-    ctx.fillRect(cell.x * px, cell.y * px, px, px);
-  }
-
-  function drawPart(cells, px, glow, transform = {}) {
-    ctx.save();
-    const pivotX = transform.px || 0;
-    const pivotY = transform.py || 0;
-    ctx.translate((pivotX + (transform.dx || 0)) * px, (pivotY + (transform.dy || 0)) * px);
-    if (transform.rot) ctx.rotate(transform.rot);
-    ctx.translate(-pivotX * px, -pivotY * px);
-    cells.forEach((cell) => drawCell(cell, px, glow));
-    ctx.restore();
-  }
-
-  function drawFace(px, glow, blink, eyeX) {
-    const cx = 19.5 + eyeX * 0.35;
-    const cy = 23.6;
-    const eye = glow > 0 ? "#9c4527" : "#3a1d12";
-    const shine = glow > 0 ? flash : "#ffd0a8";
-    ctx.fillStyle = glow > 0 ? mixCreepeeColor("#e8643c", flash, glow) : "#e8643c";
-    ctx.fillRect(Math.round((cx - 2.2) * px), Math.round((cy - 1.5) * px), Math.round(4.4 * px), Math.round(4.1 * px));
-    ctx.fillStyle = eye;
-    if (blink > 0.55) {
-      ctx.fillRect(Math.round((cx - 1.55) * px), Math.round((cy - 0.05) * px), Math.round(1.25 * px), Math.max(1, Math.round(0.35 * px)));
-      ctx.fillRect(Math.round((cx + 0.42) * px), Math.round((cy - 0.05) * px), Math.round(1.25 * px), Math.max(1, Math.round(0.35 * px)));
-    } else {
-      ctx.fillRect(Math.round((cx - 1.52) * px), Math.round((cy - 0.7) * px), Math.round(0.95 * px), Math.round(1.3 * px));
-      ctx.fillRect(Math.round((cx + 0.55) * px), Math.round((cy - 0.7) * px), Math.round(0.95 * px), Math.round(1.3 * px));
-      ctx.fillStyle = shine;
-      ctx.fillRect(Math.round((cx - 1.32) * px), Math.round((cy - 0.5) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
-      ctx.fillRect(Math.round((cx + 0.75) * px), Math.round((cy - 0.5) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
-    }
-    ctx.fillStyle = eye;
-    ctx.fillRect(Math.round((cx - 0.45) * px), Math.round((cy + 1.05) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
-    ctx.fillRect(Math.round((cx - 0.05) * px), Math.round((cy + 1.25) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
-    ctx.fillRect(Math.round((cx + 0.35) * px), Math.round((cy + 1.05) * px), Math.max(1, Math.round(0.35 * px)), Math.max(1, Math.round(0.35 * px)));
-  }
-
-  function draw() {
-    if (!canvas.isConnected) {
-      creepeeAvatarControllers.delete(canvas);
-      return;
-    }
-    const px = Math.max(2, Math.floor(Math.min(canvas.width, canvas.height) / 48));
-    const spriteWidth = CREEPEE_SPRITE.G * px;
-    const phase = frame;
-    const charge = action === "charge";
-    const wave = action === "wave";
-    const glow = charge ? Math.pow(Math.sin(phase * 0.25) * 0.5 + 0.5, 1.6) : 0;
-    const bob = charge ? -glow * 0.45 + Math.sin(phase * 0.12) * 0.25 : Math.sin(phase * 0.045) * (wave ? 0.55 : 0.42);
-    const blink = !charge && ((phase % 150) < 10 ? Math.sin(((phase % 150) / 10) * Math.PI) : 0);
-    const eyeX = wave ? 0.55 : Math.sin(phase * 0.02);
-    const waveRot = wave ? Math.sin(phase * 0.16) * 0.34 : 0;
-    const shakeX = charge ? (Math.random() * 2 - 1) * glow * 0.9 : 0;
-    const shakeY = charge ? (Math.random() * 2 - 1) * glow * 0.6 : 0;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
-    ctx.save();
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(Math.round((canvas.width - 25 * px) / 2), Math.round((canvas.height + spriteWidth) / 2 - 3 * px), Math.round(25 * px), Math.max(2, Math.round(1.2 * px)));
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(Math.round((canvas.width - spriteWidth) / 2 + shakeX * px), Math.round((canvas.height - spriteWidth) / 2 + bob * px + shakeY * px));
-    drawPart(parts.L, px, glow);
-    drawPart(parts.R, px, glow, { rot: waveRot, px: CREEPEE_SPRITE.cx, py: CREEPEE_SPRITE.cy });
-    drawPart(parts.U, px, glow);
-    drawPart(parts.C, px, glow);
-    drawFace(px, glow, blink, eyeX);
-    ctx.restore();
-
-    frame += charge ? 1.15 : 1;
-    raf = requestAnimationFrame(draw);
-  }
-
-  draw();
-  return {
-    setAction(next) {
-      action = next === "charge" || next === "wave" ? next : "idle";
-      canvas.dataset.creepeeAction = action;
-    },
-    stop() {
-      cancelAnimationFrame(raf);
-    },
-  };
-}
-
 function addMessage(role, text, type = role, options = {}) {
   removeEmptyState();
   const node = document.createElement("article");
   node.className = "message " + type;
+  if (options.mode) node.dataset.mode = options.mode === "triage" ? "triage" : "chat";
   if (type === "user") {
     node.innerHTML = '<div class="message-body"><div class="bubble"><div class="bridge-text"></div></div><div class="message-tools"><button class="tool-btn" type="button" aria-label="复制消息" title="复制消息">' + copyIconSvg() + '</button></div></div><div class="message-avatar">' + currentUserAvatarText() + '</div>';
   } else {
@@ -1447,21 +1211,51 @@ function addMessage(role, text, type = role, options = {}) {
   node.querySelector(".bridge-text").textContent = text;
   els.thread.appendChild(node);
   bindCopyButtons(node);
-  initializeCreepeeAvatars(node);
   scrollMessagesToBottom();
   return node;
 }
 
-function fillStoppedMessageForEdit(text, mode) {
+function removeStoppedAssistant(node) {
+  if (node?.isConnected) node.remove();
+}
+
+function reuseStoppedUserMessage(node, text) {
+  removeEmptyState();
+  node.querySelector(".bridge-text").textContent = text;
+  delete node.dataset.stopped;
+  node.querySelector(".message-edit-btn")?.remove();
+  scrollMessagesToBottom();
+  return node;
+}
+
+function createUserMessageForRequest(question, edit, mode) {
+  if (edit?.node?.isConnected && edit.mode === mode) {
+    removeStoppedAssistant(edit.assistantNode);
+    return reuseStoppedUserMessage(edit.node, question);
+  }
+  return addMessage("user", question, "user");
+}
+
+function findStoppedAssistantForUser(node) {
+  let next = node?.nextElementSibling || null;
+  while (next && !next.matches(".message.user")) {
+    if (next.matches(".message.assistant, .message.error")) return next;
+    next = next.nextElementSibling;
+  }
+  return null;
+}
+
+function fillStoppedMessageForEdit(node, assistantNode, text, mode) {
   setRoute("chat");
-  if (mode === "triage" && !state.threadLocked) setSelectedMode("triage");
+  if (!state.threadLocked) setSelectedMode(mode);
+  state.pendingStoppedEdit = { node, assistantNode, mode };
   els.promptInput.value = text;
   resizeComposer();
   updateSendState();
   els.promptInput.focus();
 }
 
-function markStoppedUserMessageEditable(node, text, mode = "chat") {
+function markStoppedUserMessageEditable(node, text, mode = "chat", assistantNode = null) {
   if (!node) return;
   node.dataset.stopped = "true";
   let tools = node.querySelector(".message-tools");
@@ -1476,18 +1270,44 @@ function markStoppedUserMessageEditable(node, text, mode = "chat") {
   button.className = "tool-btn message-edit-btn";
   button.setAttribute("aria-label", "编辑并重新发送");
   button.title = "编辑并重新发送";
+  button.dataset.editText = text;
+  button.dataset.editMode = mode;
+  button._assistantNode = assistantNode;
   button.innerHTML = editIconSvg();
-  button.addEventListener("click", () => fillStoppedMessageForEdit(text, mode));
   tools.appendChild(button);
+}
+
+function handleStoppedEditClick(event) {
+  const button = event.target.closest(".message-edit-btn");
+  if (!button || !els.thread.contains(button)) return;
+  event.preventDefault();
+  const node = button.closest(".message.user");
+  if (!node) return;
+  const assistantNode = button._assistantNode?.isConnected ? button._assistantNode : findStoppedAssistantForUser(node);
+  const text = button.dataset.editText || node.querySelector(".bridge-text")?.textContent || "";
+  const mode = button.dataset.editMode === "triage" ? "triage" : "chat";
+  fillStoppedMessageForEdit(node, assistantNode, text, mode);
+}
+
+function ktThinkingStepsHtml() {
+  return '<div class="kt-thinking-steps" aria-label="Creepee 分诊流程"><div class="kt-thinking-title">Creepee 正在执行 KT</div><ol><li>解析输入意图</li><li>读取当前知识范围</li><li>检索相邻记录</li><li>预检重复与冲突</li><li>判断入库路径</li><li>生成分诊建议</li></ol></div>';
+}
+
+function completeKtThinkingSteps(node) {
+  if (node?.dataset.mode !== "triage") return;
+  const steps = node.querySelector(".kt-thinking-steps");
+  if (!steps) return;
+  steps.dataset.status = "complete";
+  const title = steps.querySelector(".kt-thinking-title");
+  if (title) title.textContent = "Creepee 已完成 KT 流程";
 }
 
 function createTypingMessage(options = {}) {
   const node = addMessage("assistant", "", "assistant", options);
-  if (options.mode === "triage") setCreepeeAvatarAction(node, "charge");
   const verb = pickClaudeThinkingVerb();
   node.dataset.thoughtStartedAt = String(Date.now());
   node.dataset.thinkingVerb = verb;
-  node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-object-slot"></span><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>';
+  node.querySelector(".bubble").innerHTML = '<div class="thinking-line" aria-label="Claude Code 正在思考"><span class="thinking-object-slot"></span><span class="thinking-word">Drizzling…</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></div>' + (options.mode === "triage" ? ktThinkingStepsHtml() : "");
   node.querySelector(".thinking-object-slot").appendChild(createCcdThinkingObject());
   node.querySelector(".thinking-word").textContent = verb + "…";
   return node;
@@ -1498,6 +1318,8 @@ function setAssistantText(node, text) {
   let body = bubble.querySelector(".bridge-text");
   if (!body) {
     bubble.querySelector(".thinking-line")?.remove();
+    if (node.dataset.mode === "triage") completeKtThinkingSteps(node);
+    else bubble.querySelector(".kt-thinking-steps")?.remove();
     body = document.createElement("div");
     body.className = "bridge-text";
     bubble.appendChild(body);
@@ -1509,7 +1331,6 @@ function setAssistantFailure(node, text) {
   if (!node) return;
   node.classList.remove("assistant", "thinking");
   node.classList.add("error");
-  setCreepeeAvatarAction(node, "idle");
   setThoughtMeta(node, Date.now() - Number(node.dataset.thoughtStartedAt || Date.now()));
   setAssistantText(node, text || "请求失败");
   setStatus("失败", "error");
@@ -1707,9 +1528,11 @@ function parseSse(buffer, onEvent) {
 async function ask(question, options = {}) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
   const signal = options.signal;
+  const edit = options.edit?.mode === "chat" ? options.edit : null;
   state.currentThreadId = state.currentThreadId || newThreadId();
-  const userMessage = addMessage("user", question, "user");
-  upsertLocalHistoryThread({ title: question });
+  const userMessage = createUserMessageForRequest(question, edit, "chat");
+  if (!edit) upsertLocalHistoryThread({ title: question });
+  else updateLocalHistoryThreadTitle(state.currentThreadId, question);
   const assistant = createTypingMessage({ mode: "chat" });
   let buffer = "";
   let finalMessage = null;
@@ -1774,7 +1597,7 @@ async function ask(question, options = {}) {
     if (isAbortError(error) || signal?.aborted) {
       setThoughtMeta(assistant, Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()));
       setAssistantText(assistant, "已停止。");
-      markStoppedUserMessageEditable(userMessage, question, "chat");
+      markStoppedUserMessageEditable(userMessage, question, "chat", assistant);
       setStatus("已停止", "status");
       return;
     }
@@ -1788,9 +1611,11 @@ async function ask(question, options = {}) {
 async function askTriage(question, options = {}) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
   const signal = options.signal;
+  const edit = options.edit?.mode === "triage" ? options.edit : null;
   state.currentThreadId = state.currentThreadId || newThreadId();
-  const userMessage = addMessage("user", question, "user");
-  upsertLocalHistoryThread({ title: question, mode: "triage" });
+  const userMessage = createUserMessageForRequest(question, edit, "triage");
+  if (!edit) upsertLocalHistoryThread({ title: question, mode: "triage" });
+  else updateLocalHistoryThreadTitle(state.currentThreadId, question);
   const assistant = createTypingMessage({ mode: "triage" });
   const stopThinking = startThinkingMicrocopy(assistant);
 
@@ -1812,7 +1637,6 @@ async function askTriage(question, options = {}) {
     };
     state.currentThreadId = finalMessage.threadId || state.currentThreadId;
     removeLocalHistoryThread(finalMessage.threadId || state.currentThreadId);
-    setCreepeeAvatarAction(assistant, "idle");
     setThoughtMeta(assistant, finalMessage.elapsedMs);
     setAssistantText(assistant, finalMessage.answer || result.reply || "已完成分诊。");
     renderSources(assistant, finalMessage.sources || result.sources || [], finalMessage.answer || result.reply || "");
@@ -1828,9 +1652,8 @@ async function askTriage(question, options = {}) {
   } catch (error) {
     if (isAbortError(error) || signal?.aborted) {
       setThoughtMeta(assistant, Date.now() - Number(assistant.dataset.thoughtStartedAt || Date.now()));
-      setCreepeeAvatarAction(assistant, "idle");
       setAssistantText(assistant, "已停止。");
-      markStoppedUserMessageEditable(userMessage, question, "triage");
+      markStoppedUserMessageEditable(userMessage, question, "triage", assistant);
       setStatus("已停止", "status");
       return;
     }
@@ -1882,6 +1705,15 @@ function upsertLocalHistoryThread(patch = {}) {
 function removeLocalHistoryThread(id) {
   if (!id) return;
   state.historyThreads = state.historyThreads.filter((thread) => !(thread.id === id && thread.isLocalDraft));
+}
+
+function updateLocalHistoryThreadTitle(id, title) {
+  if (!id || !title) return;
+  state.historyThreads = state.historyThreads.map((thread) => {
+    if (thread.id !== id || thread.isLocalDraft !== true) return thread;
+    return { ...thread, title, updatedAt: new Date().toISOString() };
+  });
+  renderHistory();
 }
 
 function renderHistory() {
@@ -1943,7 +1775,10 @@ async function deleteHistoryThread(thread, button) {
   if (!thread?.id || !button) return;
   if (thread.isLocalDraft) {
     removeLocalHistoryThread(thread.id);
-    if (state.currentThreadId === thread.id) clearThread();
+    if (state.currentThreadId === thread.id) {
+      clearThread();
+      renderHistory();
+    }
     else renderHistory();
     return;
   }
@@ -1973,7 +1808,10 @@ async function deleteHistoryThread(thread, button) {
     });
     state.messages = result.messages || [];
     state.historyThreads = result.threads || groupClientHistory(state.messages);
-    if (state.currentThreadId === thread.id) clearThread();
+    if (state.currentThreadId === thread.id) {
+      clearThread();
+      renderHistory();
+    }
     else renderHistory();
     showToast("历史对话已删除", "success");
   } catch (error) {
@@ -2662,6 +2500,7 @@ els.modePopup.addEventListener("click", (event) => event.stopPropagation());
 els.modePopupList.querySelectorAll("[data-mode-option]").forEach((button) => {
   button.addEventListener("click", () => setSelectedMode(button.dataset.modeOption));
 });
+els.thread.addEventListener("click", handleStoppedEditClick);
 document.addEventListener("click", closeMenus);
 window.addEventListener("resize", () => {
   if (els.accountMenu.classList.contains("open")) positionAccountMenu();
@@ -2682,13 +2521,14 @@ els.composerForm.addEventListener("submit", async (event) => {
   const controller = new AbortController();
   pendingChatAbortController = controller;
   const mode = state.selectedMode === "triage" ? "triage" : "chat";
+  const stoppedEdit = consumePendingStoppedEdit(mode);
   lockConversationMode(mode);
   els.promptInput.value = "";
   resizeComposer();
   updateSendState();
   try {
-    if (state.selectedMode === "triage") await askTriage(text, { signal: controller.signal });
-    else await ask(text, { signal: controller.signal });
+    if (state.selectedMode === "triage") await askTriage(text, { signal: controller.signal, edit: stoppedEdit });
+    else await ask(text, { signal: controller.signal, edit: stoppedEdit });
   } catch (error) {
     if (!isAbortError(error)) setStatus("失败", "error");
   } finally {

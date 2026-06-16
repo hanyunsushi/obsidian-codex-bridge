@@ -47,6 +47,9 @@ test("SQLite store persists bridge state objects and reloads them", () => {
     userPermissions: {
       sub2_1: { scopeIds: ["xinsha"], updatedAt: "2026-06-09T01:00:00.000Z" },
     },
+    historyPins: {
+      sub2_1: { thread_1: "2026-06-16T12:00:00.000Z" },
+    },
   };
 
   store.replaceState(state);
@@ -62,6 +65,7 @@ test("SQLite store persists bridge state objects and reloads them", () => {
   assert.deepEqual(loaded.qaRecords.msg_1.qaFile, "00-qa/a.md");
   assert.deepEqual(loaded.triageRecords.triage_1.status, "pending_write");
   assert.deepEqual(loaded.userPermissions.sub2_1.scopeIds, ["xinsha"]);
+  assert.deepEqual(loaded.historyPins.sub2_1.thread_1, "2026-06-16T12:00:00.000Z");
 });
 
 test("SQLite-backed state works with per-user history filtering", () => {

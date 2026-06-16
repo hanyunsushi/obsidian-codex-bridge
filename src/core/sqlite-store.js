@@ -64,6 +64,10 @@ export class BridgeSqliteStore {
         user_id TEXT PRIMARY KEY,
         data TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS history_pins (
+        user_id TEXT PRIMARY KEY,
+        data TEXT NOT NULL
+      );
       CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
       CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_scope ON messages(scope_id);
@@ -82,19 +86,21 @@ export class BridgeSqliteStore {
       qaRecords: this.loadObjectTable("qa_records", "message_id"),
       triageRecords: this.loadObjectTable("triage_records", "id"),
       userPermissions: this.loadObjectTable("user_permissions", "user_id"),
+      historyPins: this.loadObjectTable("history_pins", "user_id"),
     };
   }
 
   replaceState(state) {
     const next = { ...createDefaultState(), ...(state || {}) };
     this.transaction(() => {
-      this.db.exec("DELETE FROM users; DELETE FROM sessions; DELETE FROM messages; DELETE FROM qa_records; DELETE FROM triage_records; DELETE FROM user_permissions;");
+      this.db.exec("DELETE FROM users; DELETE FROM sessions; DELETE FROM messages; DELETE FROM qa_records; DELETE FROM triage_records; DELETE FROM user_permissions; DELETE FROM history_pins;");
       for (const user of Object.values(next.users || {})) this.saveUser(user);
       for (const [token, session] of Object.entries(next.sessions || {})) this.saveSession(token, session);
       for (const message of Object.values(next.messages || {})) this.saveMessage(message);
       for (const [messageId, record] of Object.entries(next.qaRecords || {})) this.saveQaRecord(messageId, record);
       for (const record of Object.values(next.triageRecords || {})) this.saveTriageRecord(record);
       for (const [userId, permission] of Object.entries(next.userPermissions || {})) this.saveUserPermission(userId, permission);
+      for (const [userId, pins] of Object.entries(next.historyPins || {})) this.saveHistoryPins(userId, pins);
     });
   }
 
@@ -138,6 +144,13 @@ export class BridgeSqliteStore {
     if (!id) return;
     this.db.prepare("INSERT OR REPLACE INTO user_permissions(user_id, data) VALUES(?, ?)")
       .run(id, JSON.stringify(permission || {}));
+  }
+
+  saveHistoryPins(userId, pins) {
+    const id = String(userId || "").trim();
+    if (!id) return;
+    this.db.prepare("INSERT OR REPLACE INTO history_pins(user_id, data) VALUES(?, ?)")
+      .run(id, JSON.stringify(pins || {}));
   }
 
   loadObjectTable(tableName, keyColumn) {

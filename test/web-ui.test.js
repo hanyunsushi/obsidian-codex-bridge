@@ -18,6 +18,23 @@ test("web shell uses versioned assets so browser refresh loads rebuilt app", () 
   assert.doesNotMatch(html, /src="\/app\.js"/);
 });
 
+test("browser chat surface uses Creepee product wording", () => {
+  const html = indexHtml();
+  const js = appJs();
+
+  assert.match(html, /<title>Creepee<\/title>/);
+  assert.match(html, /<meta name="apple-mobile-web-app-title" content="Creepee">/);
+  assert.match(html, /<div class="brand-title">Creepee<\/div>/);
+  assert.match(html, /<div class="top-title" id="topTitle">Creepee<\/div>/);
+  assert.match(html, /选择范围后提问。Creepee会检索当前 Obsidian 片段后回答，并列出依据文件。/);
+  assert.match(js, /els\.topTitle\.textContent = "Creepee"/);
+  assert.match(js, /"开始和Creepee聊聊吧"/);
+  assert.doesNotMatch(html + js, /Obsidian Codex Bridge/);
+  assert.doesNotMatch(html + js, /Bridge 会检索/);
+  assert.doesNotMatch(html + js, /codex-ai-agent 回答/);
+  assert.doesNotMatch(html + js, /向 Obsidian Codex 提问/);
+});
+
 test("web UI exposes Sub2-backed auth controls instead of local account wording", () => {
   const html = indexHtml();
   const js = appJs();
@@ -258,7 +275,7 @@ test("knowledge triage route keeps only the queue while chat composer provides K
   assert.match(js, /function setSelectedMode/);
   assert.match(js, /function lockConversationMode/);
   assert.match(js, /return mode === "triage" \? "Creepee" : "常规"/);
-  assert.match(js, /askTriage\(text, \{ signal: controller\.signal \}\)/);
+  assert.match(js, /askTriage\(text, \{ signal: controller\.signal, edit: stoppedEdit \}\)/);
   assert.match(js, /state\.selectedMode === "triage"/);
   assert.match(js, /thread\.mode === "triage"/);
   assert.match(js, /message\.mode === "triage"/);
@@ -343,7 +360,7 @@ test("assistant and welcome avatars use the bridge logo on a black background", 
   const styles = stylesCss();
 
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
-  assert.match(html, /<meta name="apple-mobile-web-app-title" content="Obsidian Codex">/);
+  assert.match(html, /<meta name="apple-mobile-web-app-title" content="Creepee">/);
   assert.match(html, /<link rel="apple-touch-icon" href="\/assets\/bridge-logo\.png">/);
   assert.match(html, /<link rel="icon" href="\/assets\/bridge-logo\.png" type="image\/png">/);
   assert.match(html, /<div class="brand-mark"><img class="brand-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
@@ -379,17 +396,19 @@ test("KT mode shares normal chat request lifecycle and hides rating or QA write 
 
   assert.doesNotMatch(html, /id="triageMascotBtn"/);
   assert.doesNotMatch(html, /id="triageMascotCanvas"/);
-  assert.match(js, /function creepeeAvatarHtml/);
-  assert.match(js, /class="creepee-avatar-canvas"/);
-  assert.match(js, /function createCreepeeAvatarController/);
-  assert.match(js, /function initializeCreepeeAvatars/);
-  assert.match(js, /function setCreepeeAvatarAction/);
-  assert.match(js, /setCreepeeAvatarAction\(node, "charge"\)/);
-  assert.match(js, /setCreepeeAvatarAction\(assistant, "idle"\)/);
-  assert.match(js, /setCreepeeAvatarAction\(canvas, "wave"\)/);
+  assert.match(js, /function assistantAvatarHtml\(options = \{\}\)/);
+  assert.match(js, /return '<div class="message-avatar"><img class="message-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>';/);
+  assert.doesNotMatch(js, /function creepeeAvatarHtml/);
+  assert.doesNotMatch(js, /class="creepee-avatar-canvas"/);
+  assert.doesNotMatch(js, /function createCreepeeAvatarController/);
+  assert.doesNotMatch(js, /function initializeCreepeeAvatars/);
+  assert.doesNotMatch(js, /function setCreepeeAvatarAction/);
+  assert.doesNotMatch(js, /CREEPEE_CHARGE_FRAME_STEP/);
+  assert.doesNotMatch(js, /setCreepeeAvatarAction/);
   assert.match(js, /createTypingMessage\(\{ mode: "triage" \}\)/);
   assert.match(js, /addMessage\("assistant", item\.answer \|\| "", "assistant", \{ mode: item\.mode \}\)/);
-  assert.match(styles, /\.creepee-avatar-canvas/);
+  assert.doesNotMatch(styles, /\.creepee-avatar/);
+  assert.doesNotMatch(styles, /\.creepee-message-avatar/);
   assert.match(js, /async function askTriage\(question, options = \{\}\)/);
   assert.match(js, /body: JSON\.stringify\(\{ scopeId: els\.scope\.value, message: question, threadId: state\.currentThreadId \}\)/);
   assert.match(js, /\/api\/triage\/agent/);
@@ -413,8 +432,10 @@ test("new chat appears in history only after the first message is sent", () => {
   assert.match(js, /messageCount: 0/);
   assert.doesNotMatch(clearThreadBody, /upsertLocalHistoryThread/);
   assert.doesNotMatch(clearThreadBody, /renderHistory\(\)/);
-  assert.match(js, /const userMessage = addMessage\("user", question, "user"\);\s*\n\s*upsertLocalHistoryThread\(\{ title: question \}\);/);
-  assert.match(js, /const userMessage = addMessage\("user", question, "user"\);\s*\n\s*upsertLocalHistoryThread\(\{ title: question, mode: "triage" \}\);/);
+  assert.match(js, /createUserMessageForRequest\(question, edit, "chat"\)/);
+  assert.match(js, /createUserMessageForRequest\(question, edit, "triage"\)/);
+  assert.match(js, /if \(!edit\) upsertLocalHistoryThread\(\{ title: question \}\);/);
+  assert.match(js, /if \(!edit\) upsertLocalHistoryThread\(\{ title: question, mode: "triage" \}\);/);
   assert.match(js, /removeLocalHistoryThread\(finalMessage\.threadId \|\| state\.currentThreadId\)/);
   assert.match(js, /removeLocalHistoryThread\(thread\.id\)/);
   assert.match(js, /thread\.isLocalDraft/);
@@ -551,7 +572,13 @@ test("main and triage thinking indicators use official Claude Desktop clay logo 
   assert.match(js, /function loadCcdLogoThinkingAnimations/);
   assert.match(js, /function pickCcdLogoThinkingState/);
   assert.match(js, /let lastCcdLogoThinkingState = ""/);
-  assert.match(js, /next === lastCcdLogoThinkingState/);
+  assert.match(js, /let ccdLogoThinkingQueue = \[\]/);
+  assert.match(js, /function shuffleCcdLogoThinkingStates/);
+  assert.match(js, /function refillCcdLogoThinkingQueue/);
+  assert.match(js, /pool\[0\] === lastCcdLogoThinkingState/);
+  assert.match(js, /ccdLogoThinkingQueue = pool/);
+  assert.match(js, /const next = ccdLogoThinkingQueue\.shift\(\) \|\| "thinking"/);
+  assert.doesNotMatch(js, /Math\.floor\(Math\.random\(\) \* CCD_LOGO_THINKING_STATES\.length\)/);
   assert.match(js, /import\("\/assets\/ccd-logo-thinking\.js"\)/);
   assert.match(js, /animations\?\.\[state\]/);
   assert.match(js, /function createCcdThinkingObject/);
@@ -560,6 +587,8 @@ test("main and triage thinking indicators use official Claude Desktop clay logo 
   assert.match(js, /node\.dataset\.thinkingState = state/);
   assert.match(js, /ccd-thinking-frames/);
   assert.match(js, /--ccd-thinking-duration/);
+  assert.match(js, /const CCD_THINKING_SPEED_MULTIPLIER = 2/);
+  assert.match(js, /frameCount \* speed \* CCD_THINKING_SPEED_MULTIPLIER/);
   assert.doesNotMatch(js, /const CCD_LOGO_THINKING_STATE = "thinking"/);
   assert.doesNotMatch(js, /\/assets\/ccd-thinking\//);
   assert.doesNotMatch(js, /\.gif/);
@@ -567,6 +596,18 @@ test("main and triage thinking indicators use official Claude Desktop clay logo 
   assert.match(js, /class="thinking-object-slot"/);
   assert.match(js, /appendChild\(createCcdThinkingObject\(\)\)/);
   assert.doesNotMatch(js, /createCcdThinkingObject\("triage-thinking-object"\)/);
+  assert.match(js, /class="kt-thinking-steps"/);
+  assert.match(js, /<div class="kt-thinking-steps" aria-label="Creepee 分诊流程"><div class="kt-thinking-title">Creepee 正在执行 KT<\/div><ol>/);
+  assert.doesNotMatch(js, /<ol class="kt-thinking-steps"/);
+  assert.match(js, /class="kt-thinking-title"/);
+  assert.match(js, /function completeKtThinkingSteps/);
+  assert.match(js, /node\.dataset\.mode === "triage"/);
+  assert.match(js, /completeKtThinkingSteps\(node\)/);
+  assert.match(js, /解析输入意图/);
+  assert.match(js, /读取当前知识范围/);
+  assert.match(js, /预检重复与冲突/);
+  assert.match(js, /判断入库路径/);
+  assert.match(js, /生成分诊建议/);
   assert.match(js, /class="thinking-word"/);
   assert.match(js, /setStatus\("Working…", "thinking"\)/);
   assert.doesNotMatch(js, /setInterval\(\(\) => setThinkingMicrocopy/);
@@ -587,6 +628,9 @@ test("main and triage thinking indicators use official Claude Desktop clay logo 
   assert.doesNotMatch(styles, /\.thinking-object-slot\s*\{[^}]*width: 3[2-9]px;/s);
   assert.doesNotMatch(styles, /\.ccd-thinking-object\s*\{[^}]*width: 5[0-9]px;/s);
   assert.match(styles, /\.thinking-word\s*\{[^}]*color: var\(--accent\);/s);
+  assert.match(styles, /\.kt-thinking-steps/);
+  assert.match(styles, /\.kt-thinking-title/);
+  assert.match(styles, /\.kt-thinking-steps li/);
   assert.match(styles, /\.bridge-thinking/);
 });
 
@@ -607,9 +651,28 @@ test("chat send becomes a stop button in both chat and KT modes and stopped user
   assert.match(js, /api\("\/api\/triage\/agent"[\s\S]*signal: signal/);
   assert.match(js, /if \(pendingChatAbortController\) \{\s*abortPendingChat\(\);\s*return;/);
   assert.match(js, /function markStoppedUserMessageEditable/);
+  assert.match(js, /function findStoppedAssistantForUser/);
+  assert.match(js, /function handleStoppedEditClick/);
   assert.match(js, /className = "tool-btn message-edit-btn"/);
   assert.match(js, /aria-label", "编辑并重新发送"/);
   assert.match(js, /fillStoppedMessageForEdit/);
+  assert.match(js, /button\.dataset\.editText = text/);
+  assert.match(js, /button\.dataset\.editMode = mode/);
+  assert.match(js, /els\.thread\.addEventListener\("click", handleStoppedEditClick\)/);
+  assert.match(js, /pendingStoppedEdit: null/);
+  assert.match(js, /function createUserMessageForRequest/);
+  assert.match(js, /function reuseStoppedUserMessage/);
+  assert.match(js, /removeStoppedAssistant\(edit\.assistantNode\)/);
+  assert.match(js, /return reuseStoppedUserMessage\(edit\.node, question\)/);
+  assert.doesNotMatch(js, /const userMessage = addMessage\("user", question, "user"\)/);
+  assert.match(js, /state\.pendingStoppedEdit = \{ node, assistantNode, mode \}/);
+  assert.match(js, /function consumePendingStoppedEdit\(mode\)/);
+  assert.match(js, /const edit = state\.pendingStoppedEdit/);
+  assert.match(js, /state\.pendingStoppedEdit = null/);
+  assert.match(js, /askTriage\(text, \{ signal: controller\.signal, edit: stoppedEdit \}\)/);
+  assert.match(js, /ask\(text, \{ signal: controller\.signal, edit: stoppedEdit \}\)/);
+  assert.match(js, /markStoppedUserMessageEditable\(userMessage, question, "chat", assistant\)/);
+  assert.match(js, /markStoppedUserMessageEditable\(userMessage, question, "triage", assistant\)/);
   assert.match(js, /els\.promptInput\.value = text/);
   assert.match(js, /setAssistantText\(assistant, "已停止。"\)/);
   assert.match(js, /setAttribute\("aria-label", isStopping \? "停止生成" : "发送"\)/);
@@ -684,6 +747,7 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(js, /api\("\/api\/history\/" \+ encodeURIComponent\(thread\.id\)/);
   assert.match(js, /method: "DELETE"/);
   assert.match(js, /dataset\.confirming/);
+  assert.match(js, /clearThread\(\);\s*\n\s*renderHistory\(\);/);
   assert.match(js, /threadId: state\.currentThreadId/);
   assert.match(js, /addMessage\("user", item\.question, "user"\)/);
   assert.match(js, /attachAssistantActions\(assistant, item, \{ skipKnowledgeTools: item\.mode === "triage" \}\)/);

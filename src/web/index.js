@@ -6,8 +6,8 @@ export function indexHtml(assetVersion = "dev") {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Obsidian Codex">
-  <title>Obsidian Codex Bridge</title>
+  <meta name="apple-mobile-web-app-title" content="Creepee">
+  <title>Creepee</title>
   <link rel="apple-touch-icon" href="/assets/bridge-logo.png">
   <link rel="icon" href="/assets/bridge-logo.png" type="image/png">
   <link rel="stylesheet" href="/styles.css?v=${version}">
@@ -23,7 +23,7 @@ export function indexHtml(assetVersion = "dev") {
         </button>
         <div class="brand">
           <div class="brand-mark"><img class="brand-logo" src="/assets/bridge-logo.png" alt=""></div>
-          <div class="brand-title">Obsidian Codex</div>
+          <div class="brand-title">Creepee</div>
         </div>
         <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="折叠侧边栏" title="折叠侧边栏" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -81,7 +81,7 @@ export function indexHtml(assetVersion = "dev") {
         <button class="icon-btn mobile-menu-btn" id="openDrawerBtn" aria-label="打开侧边栏" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <div class="top-title" id="topTitle">Obsidian Codex Bridge</div>
+        <div class="top-title" id="topTitle">Creepee</div>
       </header>
 
       <div class="workspace-body">
@@ -92,7 +92,7 @@ export function indexHtml(assetVersion = "dev") {
                 <div class="welcome">
                   <div class="welcome-mark"><img class="welcome-logo" src="/assets/bridge-logo.png" alt=""></div>
                   <h1>今天查询哪个知识库？</h1>
-                  <p>选择范围后提问。Bridge 会检索当前 Obsidian 片段，调用 codex-ai-agent 回答，并列出依据文件。</p>
+                  <p>选择范围后提问。Creepee会检索当前 Obsidian 片段后回答，并列出依据文件。</p>
                   <div class="prompt-grid">
                     <button class="prompt-card" data-prompt="请概括当前知识范围里最重要的制度要点，并列出依据文件。" type="button">
                       <strong>概括知识库要点</strong>

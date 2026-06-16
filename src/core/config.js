@@ -77,6 +77,7 @@ export function createDefaultState() {
     qaRecords: {},
     triageRecords: {},
     userPermissions: {},
+    historyPins: {},
   };
 }
 
@@ -123,6 +124,7 @@ export function mergePluginData(data = {}) {
       qaRecords: { ...(data.state?.qaRecords || {}) },
       triageRecords: { ...(data.state?.triageRecords || {}) },
       userPermissions: { ...(data.state?.userPermissions || {}) },
+      historyPins: { ...(data.state?.historyPins || {}) },
     },
   };
 }

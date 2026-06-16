@@ -762,35 +762,6 @@ export function stylesCss() {
       overflow: hidden;
     }
 
-    .creepee-message-avatar {
-      background: #1a120d;
-      border: 1px solid rgba(232,100,60,.34);
-      box-shadow: inset 0 0 16px rgba(232,100,60,.12);
-    }
-
-    .creepee-avatar {
-      width: 100%;
-      height: 100%;
-      display: grid;
-      place-items: center;
-      padding: 0;
-      border: 0;
-      border-radius: inherit;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    .creepee-avatar-canvas {
-      width: 34px;
-      height: 34px;
-      display: block;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
-      border-radius: 10px;
-      pointer-events: none;
-    }
-
     .message-body {
       min-width: 0;
       max-width: 100%;
@@ -971,6 +942,33 @@ export function stylesCss() {
       line-height: 1.2;
       font-weight: 650;
       overflow-wrap: anywhere;
+    }
+
+    .kt-thinking-steps {
+      margin: 10px 0 0 34px;
+      padding: 8px 0 0 14px;
+      border-left: 1px solid rgba(201,100,66,.34);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .kt-thinking-title {
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .kt-thinking-steps ol {
+      margin: 0;
+      padding: 0 0 0 16px;
+    }
+
+    .kt-thinking-steps li {
+      padding-left: 2px;
+      margin: 0 0 2px;
     }
 
     .typing i {
