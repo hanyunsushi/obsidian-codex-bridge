@@ -19,6 +19,7 @@ test("route awaits async handlers so errors become HTTP responses", () => {
   assert.match(source, /return await this\.handleQaDismiss\(req, res\)/);
   assert.match(source, /return this\.handleTriageRecords\(req, res\)/);
   assert.match(source, /return await this\.handleTriageAgent\(req, res\)/);
+  assert.match(source, /return await this\.handleTriageAgentStream\(req, res\)/);
   assert.match(source, /return await this\.handleTriagePropose\(req, res\)/);
   assert.match(source, /return await this\.handleTriageConfirm\(req, res\)/);
   assert.match(source, /return await this\.handleTriagePromote\(req, res\)/);
@@ -107,6 +108,7 @@ test("triage routes use Sub2 identity, scope checks, and admin confirmation", ()
   assert.ok(promote, "handleTriagePromote should exist");
   assert.match(source, /url\.pathname === "\/api\/triage\/records"/);
   assert.match(source, /url\.pathname === "\/api\/triage\/agent"/);
+  assert.match(source, /url\.pathname === "\/api\/triage\/agent\/stream"/);
   assert.match(source, /url\.pathname === "\/api\/triage\/propose"/);
   assert.match(source, /req\.method === "PUT" && .*\/api.*triage/);
   assert.match(source, /req\.method === "POST" && .*\/reject/);
@@ -120,9 +122,11 @@ test("triage routes use Sub2 identity, scope checks, and admin confirmation", ()
   assert.match(agent[0], /askWithCodexAgent/);
   assert.match(agent[0], /parseTriageAgentDecision/);
   assert.match(agent[0], /normalizeTriageAgentDecision/);
-  assert.match(agent[0], /evaluateKnowledgeWritePreflight/);
-  assert.match(agent[0], /writePreflight\.canWrite/);
-  assert.match(agent[0], /this\.createTriageRecord/);
+  assert.doesNotMatch(agent[0], /evaluateKnowledgeWritePreflight/);
+  assert.doesNotMatch(agent[0], /writePreflight\.canWrite/);
+  assert.doesNotMatch(agent[0], /this\.createTriageRecord/);
+  assert.match(agent[0], /message\.triageDraft = decision/);
+  assert.match(agent[0], /draft: decision/);
   assert.match(agent[0], /this\.buildMessage\(\{[\s\S]*mode: "triage"/);
   assert.match(agent[0], /state\.messages\[message\.id\] = message/);
   assert.match(propose[0], /this\.requireRequestUser\(req\)/);
@@ -132,6 +136,7 @@ test("triage routes use Sub2 identity, scope checks, and admin confirmation", ()
   assert.match(propose[0], /this\.createTriageRecord/);
   assert.match(source, /isAdminUser\(user\) \? "written" : "pending_write"/);
   assert.match(source, /appendTriageInbox/);
+  assert.match(source, /triageDraft: record\.triageDraft/);
   assert.match(confirm[0], /this\.requireAdminUser\(req\)/);
   assert.match(confirm[0], /pending_write/);
   assert.match(confirm[0], /evaluateKnowledgeWritePreflight/);
@@ -166,6 +171,24 @@ test("qa confirmation runs duplicate and conflict preflight before writing markd
   assert.match(qaConfirm[0], /this\.createTriageRecord/);
   assert.match(qaConfirm[0], /sourceType: "qa"/);
   assert.doesNotMatch(qaConfirm[0], /appendQaRecord/);
+});
+
+test("triage agent stream emits real progress steps before final draft", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const stream = source.match(/async handleTriageAgentStream\(req, res\) \{[\s\S]*?\n  \}\n\n  async handleTriageAgent/);
+
+  assert.ok(stream, "handleTriageAgentStream should exist");
+  assert.match(stream[0], /text\/event-stream/);
+  assert.match(stream[0], /write\("triage_step"/);
+  assert.match(stream[0], /开始分析/);
+  assert.match(stream[0], /检索当前知识范围/);
+  assert.match(stream[0], /生成优化表述/);
+  assert.match(stream[0], /write\("triage_draft"/);
+  assert.match(stream[0], /write\("message"/);
+  assert.match(stream[0], /write\("done"/);
+  assert.match(stream[0], /onEvent: \(event\) => write\("provider_event"/);
+  assert.doesNotMatch(stream[0], /this\.createTriageRecord/);
+  assert.doesNotMatch(stream[0], /evaluateKnowledgeWritePreflight/);
 });
 
 test("auth routes are backed by Sub2 instead of local password handlers", () => {

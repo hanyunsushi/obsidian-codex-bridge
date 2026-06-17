@@ -1290,7 +1290,38 @@ function handleStoppedEditClick(event) {
 }
 
 function ktThinkingStepsHtml() {
-  return '<div class="kt-thinking-steps" aria-label="Creepee 分诊流程"><div class="kt-thinking-title">Creepee 正在执行 KT</div><ol><li>解析输入意图</li><li>读取当前知识范围</li><li>检索相邻记录</li><li>预检重复与冲突</li><li>判断入库路径</li><li>生成分诊建议</li></ol></div>';
+  return '<div class="kt-thinking-steps" aria-label="Creepee 分诊分析"><div class="kt-thinking-title">Creepee 正在分析本条内容</div><p>等待实际检查摘要...</p></div>';
+}
+
+function updateKtThinkingSteps(node, step) {
+  if (!node || node.dataset.mode !== "triage" || !step) return;
+  const bubble = node.querySelector(".bubble");
+  if (!bubble) return;
+  let steps = bubble.querySelector(".kt-thinking-steps");
+  if (!steps) {
+    steps = document.createElement("div");
+    steps.className = "kt-thinking-steps";
+    steps.setAttribute("aria-label", "Creepee 分诊分析");
+    steps.innerHTML = '<div class="kt-thinking-title">Creepee 正在分析本条内容</div>';
+    bubble.appendChild(steps);
+  }
+  steps.querySelector("p")?.remove();
+  let list = steps.querySelector("ol");
+  if (!list) {
+    list = document.createElement("ol");
+    steps.appendChild(list);
+  }
+  const key = String(step.key || step.label || list.children.length);
+  let item = list.querySelector('[data-step-key="' + CSS.escape(key) + '"]');
+  if (!item) {
+    item = document.createElement("li");
+    item.dataset.stepKey = key;
+    item.innerHTML = '<strong></strong><span></span>';
+    list.appendChild(item);
+  }
+  item.querySelector("strong").textContent = step.label || "检查中";
+  item.querySelector("span").textContent = step.detail || "";
+  scrollMessagesToBottom();
 }
 
 function completeKtThinkingSteps(node) {
@@ -1469,6 +1500,142 @@ function renderQaSuggestion(messageNode, message, suggestion, options = {}) {
   return box;
 }
 
+function ktDraftProcessItems(draft) {
+  return [
+    ["意图判断", draft.process?.intent],
+    ["范围检查", draft.process?.scopeCheck],
+    ["依据检查", draft.process?.evidenceCheck],
+    ["重复冲突", draft.process?.duplicateCheck],
+    ["风险提示", draft.process?.riskCheck],
+    ["写入路径", draft.process?.writePath],
+  ].filter(([, text]) => String(text || "").trim());
+}
+
+function renderKtDraftPanel(messageNode, result, originalQuestion) {
+  const bubble = messageNode.querySelector(".bubble") || messageNode;
+  bubble.querySelector(".kt-draft-panel")?.remove();
+  const draft = result?.draft || result?.decision || result?.message?.triageDraft;
+  if (!draft) return null;
+
+  const panel = document.createElement("div");
+  panel.className = "kt-draft-panel";
+  const original = draft.originalContent || originalQuestion || "";
+  const optimized = draft.optimizedContent || draft.content || "";
+  const processItems = ktDraftProcessItems(draft);
+  panel.innerHTML = '<div class="kt-draft-section kt-draft-process"><strong>实际检查摘要</strong><ul></ul></div><div class="kt-draft-versions"><div><strong>优化后表述</strong><p class="kt-draft-optimized"></p></div><div><strong>原始表述</strong><p class="kt-draft-original"></p></div></div><div class="kt-draft-choice-actions"><button class="kt-record-optimized" type="button">记录优化后表述</button><button class="kt-record-original" type="button">记录原表述</button><button class="kt-feedback-toggle" type="button">输入意见</button></div><form class="kt-feedback-form" hidden><textarea rows="3" placeholder="写下修改意见，Creepee 会重新优化和分诊。"></textarea><div><button class="kt-feedback-submit" type="submit">重新优化</button><button class="kt-feedback-cancel" type="button">取消</button></div></form><div class="kt-draft-note" aria-live="polite"></div>';
+  const list = panel.querySelector(".kt-draft-process ul");
+  if (processItems.length) {
+    for (const [label, text] of processItems) {
+      const item = document.createElement("li");
+      item.innerHTML = '<b></b><span></span>';
+      item.querySelector("b").textContent = label;
+      item.querySelector("span").textContent = text;
+      list.appendChild(item);
+    }
+  } else {
+    const item = document.createElement("li");
+    item.textContent = draft.shouldWrite ? "已完成本条内容分析，等待选择记录版本。" : "当前信息不足，建议先补充上下文。";
+    list.appendChild(item);
+  }
+  panel.querySelector(".kt-draft-optimized").textContent = optimized || "未生成优化表述。";
+  panel.querySelector(".kt-draft-original").textContent = original || "未保留原始表述。";
+  const note = panel.querySelector(".kt-draft-note");
+
+  function collapseKtDraftPanelAfterWrite(panel, status) {
+    panel.classList.add("is-done");
+    panel.innerHTML = '<div class="kt-write-success"><strong></strong><span></span></div>';
+    panel.querySelector("strong").textContent = status;
+    panel.querySelector("span").textContent = "已按本次选择提交。";
+  }
+
+  const submitChoice = async (choice, button) => {
+    const content = choice === "original" ? draft.originalContent : (draft.optimizedContent || draft.content);
+    if (!content || !String(content).trim()) {
+      note.textContent = "没有可记录的表述。";
+      return;
+    }
+    [...panel.querySelectorAll("button, textarea")].forEach((item) => item.disabled = true);
+    const old = button.textContent;
+    button.textContent = "写入中";
+    try {
+      const response = await api("/api/triage/propose", {
+        method: "POST",
+        body: JSON.stringify({
+          scopeId: els.scope.value,
+          content,
+          usage: draft.usage,
+          source: draft.source,
+          tag: draft.tag,
+          maturity: draft.maturity,
+          originalContent: draft.originalContent || originalQuestion || "",
+          optimizedContent: draft.optimizedContent || draft.content || "",
+          triageChoice: choice,
+          triageDraft: draft,
+          process: draft.process || {},
+          sourceType: "triage_chat",
+          sourceMessageId: result.message?.id,
+        }),
+      });
+      const status = response.record?.status === "written" ? "已写入 inbox" : "已进入管理员确认队列";
+      collapseKtDraftPanelAfterWrite(panel, status);
+      showToast(status, "success");
+      await loadTriageRecords();
+      await loadHistory();
+    } catch (error) {
+      note.textContent = error.message;
+      [...panel.querySelectorAll("button, textarea")].forEach((item) => item.disabled = false);
+      button.textContent = old;
+    }
+  };
+
+  panel.querySelector(".kt-record-optimized").addEventListener("click", (event) => submitChoice("optimized", event.currentTarget));
+  panel.querySelector(".kt-record-original").addEventListener("click", (event) => submitChoice("original", event.currentTarget));
+  panel.querySelector(".kt-feedback-toggle").addEventListener("click", () => {
+    panel.querySelector(".kt-feedback-form").hidden = false;
+    panel.querySelector(".kt-feedback-form textarea").focus();
+  });
+  panel.querySelector(".kt-feedback-cancel").addEventListener("click", () => {
+    panel.querySelector(".kt-feedback-form").hidden = true;
+  });
+  panel.querySelector(".kt-feedback-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const feedback = panel.querySelector(".kt-feedback-form textarea").value.trim();
+    if (!feedback) {
+      note.textContent = "请先输入修改意见。";
+      return;
+    }
+    const button = panel.querySelector(".kt-feedback-submit");
+    button.disabled = true;
+    note.textContent = "正在按意见重新分析...";
+    const feedbackText = [
+      "请根据我的意见重新优化并分诊这条 KT 内容。",
+      "",
+      "原始表述：",
+      originalQuestion || draft.originalContent || "",
+      "",
+      "上一版优化表述：",
+      draft.optimizedContent || draft.content || "",
+      "",
+      "我的意见：",
+      feedback,
+    ].join("\\n");
+    try {
+      const next = await runTriageAgentRequest(feedbackText, { signal: null, assistant: messageNode });
+      const finalMessage = next.message || result.message || {};
+      setAssistantText(messageNode, finalMessage.answer || next.reply || "已重新优化，请确认记录版本。");
+      renderKtDraftPanel(messageNode, next, originalQuestion || draft.originalContent || "");
+      renderSources(messageNode, finalMessage.sources || next.sources || [], finalMessage.answer || next.reply || "");
+      if (finalMessage.id) state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
+      await loadHistory();
+    } catch (error) {
+      note.textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  bubble.appendChild(panel);
+  return panel;
+}
+
 function toggleRatingPanel(messageNode, message) {
   const bubble = messageNode.querySelector(".bubble");
   if (!bubble) return;
@@ -1608,6 +1775,52 @@ async function ask(question, options = {}) {
   }
 }
 
+async function runTriageAgentRequest(question, { signal, assistant } = {}) {
+  let buffer = "";
+  let result = null;
+  let finalMessage = null;
+  let streamError = null;
+  let sawProvider = false;
+
+  const res = await fetch("/api/triage/agent/stream", {
+    method: "POST",
+    headers: headers(),
+    signal: signal,
+    body: JSON.stringify({ scopeId: els.scope.value, message: question, threadId: state.currentThreadId }),
+  });
+  if (!res.ok || !res.body) {
+    const payload = await readJsonResponse(res);
+    throw new Error(payload.error || "请求失败");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    buffer = parseSse(buffer, (event, data) => {
+      if (event === "triage_step") updateKtThinkingSteps(assistant, data);
+      if (event === "provider_event" && assistant && !sawProvider) {
+        sawProvider = true;
+        updateKtThinkingSteps(assistant, {
+          key: "provider",
+          label: data.title || "Creepee 正在生成分诊",
+          detail: data.detail || "正在输出优化表述、记录建议和检查摘要。",
+        });
+      }
+      if (event === "triage_draft") result = data;
+      if (event === "message") finalMessage = data;
+      if (event === "error") streamError = new Error(data.error || "请求失败");
+    });
+  }
+
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  if (streamError) throw streamError;
+  if (!result) throw new Error("没有收到 KT 分诊结果。");
+  return { ...result, message: finalMessage || result.message };
+}
+
 async function askTriage(question, options = {}) {
   if (!state.user) throw new Error("请先登录 Creeperxco 账号。");
   const signal = options.signal;
@@ -1620,11 +1833,7 @@ async function askTriage(question, options = {}) {
   const stopThinking = startThinkingMicrocopy(assistant);
 
   try {
-    const result = await api("/api/triage/agent", {
-      method: "POST",
-      signal: signal,
-      body: JSON.stringify({ scopeId: els.scope.value, message: question, threadId: state.currentThreadId }),
-    });
+    const result = await runTriageAgentRequest(question, { signal, assistant });
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const finalMessage = result.message || {
       id: "triage_client_" + Date.now(),
@@ -1639,6 +1848,7 @@ async function askTriage(question, options = {}) {
     removeLocalHistoryThread(finalMessage.threadId || state.currentThreadId);
     setThoughtMeta(assistant, finalMessage.elapsedMs);
     setAssistantText(assistant, finalMessage.answer || result.reply || "已完成分诊。");
+    renderKtDraftPanel(assistant, result, question);
     renderSources(assistant, finalMessage.sources || result.sources || [], finalMessage.answer || result.reply || "");
     attachAssistantActions(assistant, finalMessage, { skipKnowledgeTools: true });
     state.messages = [finalMessage, ...state.messages.filter((item) => item.id !== finalMessage.id)].slice(0, 50);
@@ -1837,6 +2047,7 @@ function openHistoryThread(thread) {
     const assistant = addMessage("assistant", item.answer || "", "assistant", { mode: item.mode });
     setThoughtMeta(assistant, item.elapsedMs);
     renderSources(assistant, item.sources || [], item.answer || "");
+    if (item.mode === "triage" && item.triageDraft) renderKtDraftPanel(assistant, { draft: item.triageDraft, message: item }, item.question || "");
     attachAssistantActions(assistant, item, { skipKnowledgeTools: item.mode === "triage" });
   }
   els.topTitle.textContent = "历史问答";

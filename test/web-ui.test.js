@@ -116,6 +116,7 @@ test("embedded sidecar chrome stays flat with no left-inner shadow seam", () => 
   assert.match(sidebarBlock, /box-shadow:\s*none;/);
   assert.doesNotMatch(sidebarBlock, /rgba\(250,249,245/);
   assert.doesNotMatch(sidebarBlock, /blur\(/);
+  assert.doesNotMatch(styles, /box-shadow:\s*rgba\(20,20,19,\.18\)\s*12px\s*0\s*60px;/);
 });
 
 test("sidebar collapse control uses hamburger icon and is hidden inside mobile drawer", () => {
@@ -435,13 +436,55 @@ test("KT mode shares normal chat request lifecycle and hides rating or QA write 
   assert.doesNotMatch(styles, /\.creepee-avatar/);
   assert.doesNotMatch(styles, /\.creepee-message-avatar/);
   assert.match(js, /async function askTriage\(question, options = \{\}\)/);
+  assert.match(js, /fetch\("\/api\/triage\/agent\/stream"/);
   assert.match(js, /body: JSON\.stringify\(\{ scopeId: els\.scope\.value, message: question, threadId: state\.currentThreadId \}\)/);
-  assert.match(js, /\/api\/triage\/agent/);
+  assert.match(js, /event === "triage_step"/);
+  assert.match(js, /updateKtThinkingSteps\(assistant, data\)/);
+  assert.match(js, /event === "triage_draft"/);
   assert.match(js, /setAssistantFailure\(assistant, error\.message \|\| "请求失败"\)/);
   assert.match(js, /attachAssistantActions\(assistant, finalMessage, \{ skipKnowledgeTools: true \}\)/);
   assert.match(js, /if \(options\.skipKnowledgeTools === true \|\| message\.mode === "triage"\) return/);
   assert.doesNotMatch(js, /addTriageAgentMessage/);
   assert.doesNotMatch(js, /pendingTriageAbortController/);
+});
+
+test("KT chat renders actual draft process and asks which wording to record", () => {
+  const js = appJs();
+  const styles = stylesCss();
+
+  assert.match(js, /function renderKtDraftPanel\(messageNode, result, originalQuestion\)/);
+  assert.match(js, /function ktDraftProcessItems\(draft\)/);
+  assert.match(js, /draft\.process\?\.intent/);
+  assert.match(js, /draft\.process\?\.scopeCheck/);
+  assert.match(js, /draft\.process\?\.evidenceCheck/);
+  assert.match(js, /draft\.process\?\.duplicateCheck/);
+  assert.match(js, /draft\.process\?\.riskCheck/);
+  assert.match(js, /draft\.process\?\.writePath/);
+  assert.match(js, /记录优化后表述/);
+  assert.match(js, /记录原表述/);
+  assert.match(js, /输入意见/);
+  assert.match(js, /function updateKtThinkingSteps\(node, step\)/);
+  assert.match(js, /step\.label/);
+  assert.match(js, /step\.detail/);
+  assert.match(js, /function collapseKtDraftPanelAfterWrite\(panel, status\)/);
+  assert.match(js, /panel\.innerHTML = '<div class="kt-write-success"/);
+  assert.match(js, /const content = choice === "original" \? draft\.originalContent : \(draft\.optimizedContent \|\| draft\.content\)/);
+  assert.match(js, /api\("\/api\/triage\/propose"[\s\S]*content,[\s\S]*triageChoice: choice/);
+  assert.match(js, /collapseKtDraftPanelAfterWrite\(panel, status\)/);
+  assert.match(js, /sourceMessageId: result\.message\?\.id/);
+  assert.match(js, /feedbackText/);
+  assert.match(js, /runTriageAgentRequest\(feedbackText, \{ signal: null, assistant: messageNode \}\)/);
+  assert.match(js, /renderKtDraftPanel\(assistant, result, question\)/);
+  assert.match(js, /renderKtDraftPanel\(assistant, \{ draft: item\.triageDraft, message: item \}, item\.question \|\| ""\)/);
+  assert.doesNotMatch(js, /解析输入意图/);
+  assert.doesNotMatch(js, /读取当前知识范围/);
+  assert.doesNotMatch(js, /预检重复与冲突/);
+  assert.doesNotMatch(js, /判断入库路径/);
+  assert.doesNotMatch(js, /生成分诊建议/);
+  assert.match(styles, /\.kt-draft-panel/);
+  assert.match(styles, /\.kt-draft-process/);
+  assert.match(styles, /\.kt-draft-choice-actions/);
+  assert.match(styles, /\.kt-feedback-form/);
 });
 
 test("new chat appears in history only after the first message is sent", () => {
@@ -622,17 +665,17 @@ test("main and triage thinking indicators use official Claude Desktop clay logo 
   assert.match(js, /appendChild\(createCcdThinkingObject\(\)\)/);
   assert.doesNotMatch(js, /createCcdThinkingObject\("triage-thinking-object"\)/);
   assert.match(js, /class="kt-thinking-steps"/);
-  assert.match(js, /<div class="kt-thinking-steps" aria-label="Creepee 分诊流程"><div class="kt-thinking-title">Creepee 正在执行 KT<\/div><ol>/);
+  assert.match(js, /<div class="kt-thinking-steps" aria-label="Creepee 分诊分析"><div class="kt-thinking-title">Creepee 正在分析本条内容<\/div><p>等待实际检查摘要...<\/p><\/div>/);
   assert.doesNotMatch(js, /<ol class="kt-thinking-steps"/);
   assert.match(js, /class="kt-thinking-title"/);
   assert.match(js, /function completeKtThinkingSteps/);
   assert.match(js, /node\.dataset\.mode === "triage"/);
   assert.match(js, /completeKtThinkingSteps\(node\)/);
-  assert.match(js, /解析输入意图/);
-  assert.match(js, /读取当前知识范围/);
-  assert.match(js, /预检重复与冲突/);
-  assert.match(js, /判断入库路径/);
-  assert.match(js, /生成分诊建议/);
+  assert.doesNotMatch(js, /解析输入意图/);
+  assert.doesNotMatch(js, /读取当前知识范围/);
+  assert.doesNotMatch(js, /预检重复与冲突/);
+  assert.doesNotMatch(js, /判断入库路径/);
+  assert.doesNotMatch(js, /生成分诊建议/);
   assert.match(js, /class="thinking-word"/);
   assert.match(js, /setStatus\("Working…", "thinking"\)/);
   assert.doesNotMatch(js, /setInterval\(\(\) => setThinkingMicrocopy/);
@@ -673,7 +716,7 @@ test("chat send becomes a stop button in both chat and KT modes and stopped user
   assert.match(js, /pendingChatAbortController = controller/);
   assert.match(js, /signal: options\.signal/);
   assert.match(js, /fetch\("\/api\/ask\/stream"[\s\S]*signal: signal/);
-  assert.match(js, /api\("\/api\/triage\/agent"[\s\S]*signal: signal/);
+  assert.match(js, /fetch\("\/api\/triage\/agent\/stream"[\s\S]*signal: signal/);
   assert.match(js, /if \(pendingChatAbortController\) \{\s*abortPendingChat\(\);\s*return;/);
   assert.match(js, /function markStoppedUserMessageEditable/);
   assert.match(js, /function findStoppedAssistantForUser/);

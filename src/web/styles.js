@@ -976,6 +976,20 @@ export function stylesCss() {
       margin: 0 0 2px;
     }
 
+    .kt-thinking-steps li strong {
+      display: block;
+      color: var(--charcoal);
+      font-size: 12px;
+      font-weight: 730;
+      line-height: 1.35;
+    }
+
+    .kt-thinking-steps li span {
+      display: block;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
     .typing i {
       width: 6px;
       height: 6px;
@@ -1107,6 +1121,150 @@ export function stylesCss() {
     .qa-confirm.is-done {
       border-color: rgba(100,115,91,.24);
       background: rgba(100,115,91,.09);
+    }
+
+    .kt-draft-panel {
+      margin-top: 12px;
+      width: 100%;
+      border-radius: 15px;
+      border: 1px solid rgba(201,100,66,.18);
+      background: rgba(250,249,245,.72);
+      padding: 12px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .kt-draft-section strong,
+    .kt-draft-versions strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--near-black);
+      font-size: 12px;
+      line-height: 1.35;
+      font-weight: 760;
+    }
+
+    .kt-draft-process ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 7px;
+    }
+
+    .kt-draft-process li {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr);
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .kt-draft-process b {
+      color: var(--accent);
+      font-weight: 750;
+    }
+
+    .kt-draft-versions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .kt-draft-versions p {
+      margin: 0;
+      min-height: 42px;
+      border-radius: 10px;
+      border: 1px solid rgba(201,100,66,.12);
+      background: rgba(232,230,220,.36);
+      padding: 9px 10px;
+      color: var(--charcoal);
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .kt-draft-choice-actions,
+    .kt-feedback-form div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .kt-draft-choice-actions button,
+    .kt-feedback-form button {
+      min-height: 32px;
+      border-radius: 10px;
+      padding: 0 11px;
+      font-size: 12px;
+      font-weight: 750;
+      white-space: nowrap;
+      transition: transform .12s ease, background .16s ease, color .16s ease;
+    }
+
+    .kt-record-optimized,
+    .kt-feedback-submit {
+      background: var(--terracotta);
+      color: var(--ivory);
+    }
+
+    .kt-record-original,
+    .kt-feedback-toggle,
+    .kt-feedback-cancel {
+      background: transparent;
+      color: var(--olive);
+      box-shadow: inset 0 0 0 1px var(--ring-color);
+    }
+
+    .kt-feedback-form {
+      display: grid;
+      gap: 8px;
+    }
+
+    .kt-feedback-form[hidden] {
+      display: none;
+    }
+
+    .kt-feedback-form textarea {
+      width: 100%;
+      min-width: 0;
+      resize: vertical;
+      border: 1px solid var(--ring-color);
+      border-radius: 10px;
+      background: rgba(255,255,255,.62);
+      color: var(--near-black);
+      padding: 9px 10px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .kt-draft-note {
+      min-height: 18px;
+      color: var(--green);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .kt-draft-panel.is-done {
+      border-color: rgba(100,115,91,.24);
+      background: rgba(100,115,91,.08);
+    }
+
+    .kt-write-success {
+      display: grid;
+      gap: 4px;
+      color: var(--green);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .kt-write-success strong {
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 780;
     }
 
     .message.error .bubble {
@@ -2377,7 +2535,7 @@ export function stylesCss() {
         width: min(320px, 86vw);
         transform: translateX(-105%);
         transition: transform .24s ease;
-        box-shadow: rgba(20,20,19,.18) 12px 0 60px;
+        box-shadow: none;
       }
 
       .sidebar.mobile-open {
@@ -2545,6 +2703,7 @@ export function stylesCss() {
 
       .triage-two,
       .triage-promote,
+      .kt-draft-versions,
       .backup-schedule-row,
       .backup-actions {
         grid-template-columns: 1fr;

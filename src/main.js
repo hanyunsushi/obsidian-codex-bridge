@@ -169,6 +169,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "POST" && url.pathname === "/api/qa/confirm") return await this.handleQaConfirm(req, res);
       if (req.method === "POST" && url.pathname === "/api/qa/dismiss") return await this.handleQaDismiss(req, res);
       if (req.method === "GET" && url.pathname === "/api/triage/records") return this.handleTriageRecords(req, res);
+      if (req.method === "POST" && url.pathname === "/api/triage/agent/stream") return await this.handleTriageAgentStream(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/agent") return await this.handleTriageAgent(req, res);
       if (req.method === "POST" && url.pathname === "/api/triage/propose") return await this.handleTriagePropose(req, res);
       if (req.method === "PUT" && /^\/api\/triage\/[^/]+$/.test(url.pathname)) return await this.handleTriageUpdate(req, res);
@@ -634,6 +635,113 @@ class ObsidianCodexBridgePlugin extends Plugin {
     this.sendJson(res, { records, isAdmin: isAdminUser(user) });
   }
 
+  async handleTriageAgentStream(req, res) {
+    const body = await readJson(req);
+    const settings = this.getSettings();
+    const state = this.getState();
+    const user = this.requireRequestUser(req);
+    const scope = resolveScope(settings, body.scopeId || settings.scopes[0]?.id, this.getVaultRoot());
+    assertUserCanAccessScope({ user, state, settings, scopeId: scope.id });
+    const input = String(body.message || "").trim();
+    const threadId = normalizeThreadId(body.threadId) || `thread_${crypto.randomUUID()}`;
+    if (!input) throw Object.assign(new Error("Triage agent message is required."), { status: 400 });
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const write = (event, data) => writeSse(res, event, data);
+    const heartbeat = setInterval(() => write("ping", { at: new Date().toISOString() }), 10000);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+
+    try {
+      const startedAt = Date.now();
+      write("ready", { ok: true, scopeId: scope.id, provider: "codex-ai-agent" });
+      write("triage_step", {
+        key: "intent",
+        label: "开始分析",
+        detail: `收到 ${input.length} 个字符，按 Creepee 知识分诊规则判断是否值得记录。`,
+      });
+      const scopeContext = searchMarkdownScope({ scope, question: input, settings });
+      write("triage_step", {
+        key: "scopeCheck",
+        label: "检索当前知识范围",
+        detail: scopeContext.length
+          ? `在 ${scope.name || scope.id} 中命中 ${scopeContext.length} 个候选片段：${scopeContext.map((item) => item.path).slice(0, 3).join("；")}`
+          : `在 ${scope.name || scope.id} 中未命中直接候选片段，将按新增知识处理。`,
+      });
+      const context = [
+        buildKnowledgeTriageSkillContext(),
+        ...scopeContext,
+      ];
+      const question = buildTriageAgentQuestion({ input, scope, user, isAdmin: isAdminUser(user) });
+      write("triage_step", {
+        key: "draft",
+        label: "生成优化表述",
+        detail: "正在让 Creepee 输出可记录版本、原文版本、风险和入箱建议。",
+      });
+      const result = await askWithCodexAgent({
+        app: this.app,
+        settings,
+        scope,
+        question,
+        context,
+        signal: controller.signal,
+        onEvent: (event) => write("provider_event", publicProviderEvent(event)),
+      });
+      if (controller.signal.aborted) return;
+      const decision = normalizeTriageAgentDecision({
+        decision: parseTriageAgentDecision(result.answer),
+        fallbackReply: result.answer,
+        input,
+        source: `Knowledge Triage: ${user.displayName || user.loginName || user.id}`,
+      });
+
+      const message = this.buildMessage({
+        userId: user.id,
+        scope,
+        question: input,
+        result: {
+          answer: decision.reply,
+          sources: result.sources || [],
+          provider: result.provider,
+        },
+        startedAt,
+        threadId,
+        mode: "triage",
+        qaSuggestion: { knowledgeGap: false, canConfirm: false, dismissed: false, reason: "triage_mode" },
+      });
+      message.triageRecordId = null;
+      message.triageDraft = decision;
+      state.messages[message.id] = message;
+      await this.saveAll();
+
+      const summary = summaryRecord(message);
+      write("triage_draft", {
+        reply: decision.reply,
+        decision,
+        draft: decision,
+        record: null,
+        message: summary,
+        sources: result.sources || [],
+        provider: result.provider,
+      });
+      write("message", summary);
+      write("done", { ok: true });
+      res.end();
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        write("error", { error: error.message || "Internal error" });
+        res.end();
+      }
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }
+
   async handleTriageAgent(req, res) {
     const body = await readJson(req);
     const settings = this.getSettings();
@@ -669,32 +777,6 @@ class ObsidianCodexBridgePlugin extends Plugin {
       source: `Knowledge Triage: ${user.displayName || user.loginName || user.id}`,
     });
 
-    let record = null;
-    let writePreflight = null;
-    if (decision.shouldWrite) {
-      writePreflight = await this.evaluateKnowledgeWritePreflight({ scope, settings, input: decision });
-      decision.writePreflight = writePreflight;
-      if (!writePreflight.canWrite) {
-        this.sendJson(res, {
-          reply: `写入已拦截：${writePreflight.reason}`,
-          decision: {
-            shouldWrite: false,
-            tag: decision.tag,
-            maturity: decision.maturity,
-            usage: decision.usage,
-            writePreflight,
-          },
-          record: null,
-          sources: result.sources || [],
-          provider: result.provider,
-        }, 409);
-        return;
-      }
-      record = this.createTriageRecord({ user, scope, settings, input: decision });
-      if (!state.triageRecords) state.triageRecords = {};
-      state.triageRecords[record.id] = record;
-    }
-
     const message = this.buildMessage({
       userId: user.id,
       scope,
@@ -709,23 +791,20 @@ class ObsidianCodexBridgePlugin extends Plugin {
       mode: "triage",
       qaSuggestion: { knowledgeGap: false, canConfirm: false, dismissed: false, reason: "triage_mode" },
     });
-    message.triageRecordId = record?.id || null;
+    message.triageRecordId = null;
+    message.triageDraft = decision;
     state.messages[message.id] = message;
     await this.saveAll();
 
     this.sendJson(res, {
       reply: decision.reply,
-      decision: {
-        shouldWrite: decision.shouldWrite,
-        tag: decision.tag,
-        maturity: decision.maturity,
-        usage: decision.usage,
-      },
-      record: record ? summaryTriageRecord(record) : null,
+      decision,
+      draft: decision,
+      record: null,
       message: summaryRecord(message),
       sources: result.sources || [],
       provider: result.provider,
-    }, record ? 201 : 200);
+    });
   }
 
   async handleTriagePropose(req, res) {
@@ -1251,6 +1330,8 @@ function summaryRecord(record) {
     qaDismissed: record.qaDismissed === true,
     qaDismissedAt: record.qaDismissedAt,
     risk: record.risk,
+    triageDraft: record.triageDraft,
+    triageRecordId: record.triageRecordId,
     createdAt: record.createdAt,
     qaSuggestion: buildQaSuggestion({ message: record }),
   };
@@ -1279,10 +1360,15 @@ function summaryTriageRecord(record) {
     scopeId: record.scopeId,
     status: record.status,
     content: record.content,
+    originalContent: record.originalContent,
+    optimizedContent: record.optimizedContent,
     usage: record.usage,
     source: record.source,
     sourceType: record.sourceType,
     sourceMessageId: record.sourceMessageId,
+    triageChoice: record.triageChoice,
+    triageDraft: record.triageDraft,
+    process: record.process,
     tag: record.tag,
     maturity: record.maturity,
     writePreflight: record.writePreflight,

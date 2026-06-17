@@ -14,6 +14,16 @@ export function normalizeTriageInput(input = {}, settings = {}) {
     tag: normalizeTag(input.tag || settings.triage?.defaultTag || "#未分类"),
     maturity: normalizeMaturity(input.maturity || settings.triage?.defaultMaturity),
   };
+  const originalContent = String(input.originalContent || "").trim();
+  const optimizedContent = String(input.optimizedContent || "").trim();
+  const triageChoice = String(input.triageChoice || "").trim();
+  const triageDraft = input.triageDraft && typeof input.triageDraft === "object" ? input.triageDraft : null;
+  const process = input.process && typeof input.process === "object" ? input.process : null;
+  if (originalContent) normalized.originalContent = originalContent;
+  if (optimizedContent) normalized.optimizedContent = optimizedContent;
+  if (triageChoice) normalized.triageChoice = triageChoice;
+  if (triageDraft) normalized.triageDraft = triageDraft;
+  if (process) normalized.process = process;
   const sourceType = String(input.sourceType || "").trim();
   const sourceMessageId = String(input.sourceMessageId || "").trim();
   if (sourceType) normalized.sourceType = sourceType;
