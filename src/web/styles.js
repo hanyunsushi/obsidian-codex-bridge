@@ -165,7 +165,8 @@ export function stylesCss() {
       color: var(--ivory);
       display: grid;
       place-items: center;
-      box-shadow: rgba(20,20,19,.08) 0 6px 16px;
+      box-shadow: none;
+      padding: 0;
       flex: 0 0 auto;
       overflow: hidden;
     }
@@ -175,7 +176,7 @@ export function stylesCss() {
     .message-logo {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
       display: block;
     }
 
@@ -662,7 +663,8 @@ export function stylesCss() {
       display: grid;
       place-items: center;
       margin: 0 auto 18px;
-      box-shadow: rgba(20,20,19,.11) 0 14px 38px;
+      box-shadow: none;
+      padding: 0;
       overflow: hidden;
     }
 
@@ -760,6 +762,8 @@ export function stylesCss() {
       place-items: center;
       font-size: 20px;
       font-weight: 500;
+      box-shadow: none;
+      padding: 0;
       overflow: hidden;
     }
 

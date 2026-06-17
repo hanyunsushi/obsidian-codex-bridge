@@ -380,10 +380,21 @@ test("assistant and welcome avatars use the desktop bridge logo asset", () => {
   assert.match(js, /<div class="message-avatar"><img class="message-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
   assert.doesNotMatch(js, /<div class="message-avatar">OC<\/div>/);
   assert.match(styles, /\.message-logo/);
-  assert.match(styles, /\.brand-mark\s*\{[^}]*background: transparent;/s);
-  assert.match(styles, /\.welcome-mark\s*\{[^}]*background: transparent;/s);
-  assert.match(styles, /\.message-avatar\s*\{[^}]*background: transparent;/s);
-  assert.match(styles, /\.brand-logo,[\s\S]*\.welcome-logo,[\s\S]*\.message-logo\s*\{[\s\S]*width: 100%;[\s\S]*height: 100%;/);
+  const blockFor = (className) => {
+    const matches = [...styles.matchAll(new RegExp("\\." + className + "\\s*\\{[\\s\\S]*?\\n    \\}", "g"))];
+    return matches.find((match) => match[0].includes("background: transparent;"))?.[0] || "";
+  };
+  const brandMark = blockFor("brand-mark");
+  const welcomeMark = blockFor("welcome-mark");
+  const messageAvatar = blockFor("message-avatar");
+
+  for (const logoFrame of [brandMark, welcomeMark, messageAvatar]) {
+    assert.match(logoFrame, /background:\s*transparent;/);
+    assert.match(logoFrame, /box-shadow:\s*none;/);
+    assert.match(logoFrame, /padding:\s*0;/);
+    assert.doesNotMatch(logoFrame, /background:\s*var\(--near-black\)/);
+  }
+  assert.match(styles, /\.brand-logo,[\s\S]*\.welcome-logo,[\s\S]*\.message-logo\s*\{[\s\S]*width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: cover;/);
 });
 
 test("global user avatars use terracotta background and the first username character", () => {
