@@ -98,9 +98,10 @@ export function stylesCss() {
 
     .sidebar {
       min-width: 0;
-      border-right: 1px solid var(--sand);
-      background: rgba(250,249,245,.9);
-      backdrop-filter: blur(18px);
+      border-right: 0;
+      background: var(--surface);
+      backdrop-filter: none;
+      box-shadow: none;
       display: flex;
       flex-direction: column;
       position: relative;
@@ -160,11 +161,11 @@ export function stylesCss() {
       width: 31px;
       height: 31px;
       border-radius: 10px;
-      background: var(--near-black);
+      background: transparent;
       color: var(--ivory);
       display: grid;
       place-items: center;
-      box-shadow: 0 0 0 1px rgba(20,20,19,.1), rgba(20,20,19,.08) 0 6px 16px;
+      box-shadow: rgba(20,20,19,.08) 0 6px 16px;
       flex: 0 0 auto;
       overflow: hidden;
     }
@@ -172,8 +173,8 @@ export function stylesCss() {
     .brand-logo,
     .welcome-logo,
     .message-logo {
-      width: 78%;
-      height: 78%;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
       display: block;
     }
@@ -656,7 +657,7 @@ export function stylesCss() {
       width: 54px;
       height: 54px;
       border-radius: 18px;
-      background: var(--near-black);
+      background: transparent;
       color: var(--ivory);
       display: grid;
       place-items: center;
@@ -753,7 +754,7 @@ export function stylesCss() {
       width: 38px;
       height: 38px;
       border-radius: 13px;
-      background: var(--near-black);
+      background: transparent;
       color: var(--ivory);
       display: grid;
       place-items: center;

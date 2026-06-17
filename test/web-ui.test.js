@@ -106,6 +106,18 @@ test("sidebar keeps one account entry and supports collapsed icon rail", () => {
   assert.match(styles, /\[hidden\]\s*\{[^}]*display:\s*none !important;/s);
 });
 
+test("embedded sidecar chrome stays flat with no left-inner shadow seam", () => {
+  const styles = stylesCss();
+  const sidebarBlock = styles.match(/\.sidebar\s*\{[\s\S]*?\n    \}/)?.[0] || "";
+
+  assert.match(sidebarBlock, /border-right:\s*0;/);
+  assert.match(sidebarBlock, /background:\s*var\(--surface\);/);
+  assert.match(sidebarBlock, /backdrop-filter:\s*none;/);
+  assert.match(sidebarBlock, /box-shadow:\s*none;/);
+  assert.doesNotMatch(sidebarBlock, /rgba\(250,249,245/);
+  assert.doesNotMatch(sidebarBlock, /blur\(/);
+});
+
 test("sidebar collapse control uses hamburger icon and is hidden inside mobile drawer", () => {
   const html = indexHtml();
   const styles = stylesCss();
@@ -354,7 +366,7 @@ test("topbar omits model and share controls while composer keeps scope popup onl
   assert.doesNotMatch(js, /scopeFocusBtn|stateBtn|policyBtn|shareBtn/);
 });
 
-test("assistant and welcome avatars use the bridge logo on a black background", () => {
+test("assistant and welcome avatars use the desktop bridge logo asset", () => {
   const html = indexHtml();
   const js = appJs();
   const styles = stylesCss();
@@ -368,8 +380,10 @@ test("assistant and welcome avatars use the bridge logo on a black background", 
   assert.match(js, /<div class="message-avatar"><img class="message-logo" src="\/assets\/bridge-logo\.png" alt=""><\/div>/);
   assert.doesNotMatch(js, /<div class="message-avatar">OC<\/div>/);
   assert.match(styles, /\.message-logo/);
-  assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
-  assert.match(styles, /\.message-avatar\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.brand-mark\s*\{[^}]*background: transparent;/s);
+  assert.match(styles, /\.welcome-mark\s*\{[^}]*background: transparent;/s);
+  assert.match(styles, /\.message-avatar\s*\{[^}]*background: transparent;/s);
+  assert.match(styles, /\.brand-logo,[\s\S]*\.welcome-logo,[\s\S]*\.message-logo\s*\{[\s\S]*width: 100%;[\s\S]*height: 100%;/);
 });
 
 test("global user avatars use terracotta background and the first username character", () => {
@@ -782,7 +796,7 @@ test("theme uses terracotta for committed primary actions without dominating sur
   assert.match(styles, /button:focus-visible,[\s\S]*outline: 3px solid rgba\(201,\s*100,\s*66,\s*\.24\);/);
   assert.match(styles, /\.bridge-field input:focus,[\s\S]*border-color: var\(--focus\);[\s\S]*box-shadow: 0 0 0 3px rgba\(201,100,66,\.16\);/);
   assert.match(styles, /\.app-shell\s*\{[^}]*background: var\(--bg\);/s);
-  assert.match(styles, /\.sidebar\s*\{[^}]*background: rgba\(250,249,245,\.9\);/s);
+  assert.match(styles, /\.sidebar\s*\{[^}]*background: var\(--surface\);/s);
   assert.match(styles, /\.topbar\s*\{[^}]*background: rgba\(245,244,237,\.82\);/s);
   assert.match(styles, /\.composer\s*\{[^}]*width: min\(100%, var\(--composer-max\)\);/s);
   assert.match(styles, /--composer-max:\s*840px/);
@@ -793,8 +807,8 @@ test("theme uses terracotta for committed primary actions without dominating sur
   assert.doesNotMatch(styles, /\.triage-send-btn/);
   assert.match(styles, /#triageReloadBtn,[\s\S]*#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{[\s\S]*background: var\(--terracotta\);/s);
   assert.match(styles, /\.backup-schedule-toggle input:checked \+ \.switch-ui\s*\{[^}]*background: var\(--terracotta\);/s);
-  assert.match(styles, /\.brand-mark\s*\{[^}]*background: var\(--near-black\);/s);
-  assert.match(styles, /\.welcome-mark\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.brand-mark\s*\{[^}]*background: transparent;/s);
+  assert.match(styles, /\.welcome-mark\s*\{[^}]*background: transparent;/s);
   assert.match(styles, /\.avatar\s*\{[^}]*background: var\(--terracotta\);[^}]*color: var\(--ivory\);/s);
   assert.match(styles, /\.account-avatar/);
   assert.match(html, /src="\/assets\/bridge-logo\.png"/);

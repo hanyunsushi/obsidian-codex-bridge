@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -45,6 +46,7 @@ test("web shell responses disable browser caching for rebuilt assets", () => {
 test("web logo asset is served as png and included in build output", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
   const build = fs.readFileSync(path.join(import.meta.dirname, "../scripts/build.js"), "utf8");
+  const logo = fs.readFileSync(path.join(import.meta.dirname, "../src/web/assets/bridge-logo.png"));
 
   assert.match(source, /import fs from "node:fs"/);
   assert.match(source, /url\.pathname === "\/assets\/bridge-logo\.png"/);
@@ -54,6 +56,10 @@ test("web logo asset is served as png and included in build output", () => {
   assert.match(source, /sendBinary\(res, body, contentType/);
   assert.match(build, /src\/web\/assets/);
   assert.match(build, /fs\.cpSync\(.*assets.*recursive: true/);
+  assert.equal(
+    crypto.createHash("sha256").update(logo).digest("hex"),
+    "dbd9423322a63efe3cb32097faf474d8ac03fd9db97c53e73fa634df54a31aaa",
+  );
 });
 
 test("Claude Code Desktop logo thinking animations are copied into project assets and served from the plugin directory", () => {
