@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import vm from "node:vm";
 import { indexHtml } from "../src/web/index.js";
 import { appJs } from "../src/web/app.js";
@@ -575,10 +576,31 @@ test("knowledge-gap answers show explicit QA write confirmation without rating t
   assert.doesNotMatch(js, /result\.message\.qaFile \? "已写入 QA" : "已记录评分"/);
   assert.match(styles, /\.qa-confirm/);
   assert.match(styles, /\.qa-confirm-actions/);
-  assert.match(styles, /\.qa-confirm-yes\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.qa-confirm-yes,[\s\S]*\.kt-feedback-submit\s*\{[\s\S]*--button-bg: var\(--near-black\);/s);
   assert.match(styles, /\.qa-confirm\s*\{[^}]*width: 100%;/s);
   assert.match(styles, /\.qa-confirm-actions button\s*\{[^}]*white-space: nowrap;/s);
   assert.match(styles, /\.message\.assistant \.message-body\s*\{[^}]*justify-self: stretch;/s);
+});
+
+test("chat buttons follow the latest Claude Anthropic button tiers", () => {
+  const styles = stylesCss();
+
+  assert.match(styles, /\.new-chat,[\s\S]*\.bridge-link-btn\s*\{[\s\S]*box-shadow: 0 0 0 var\(--button-spacer\) var\(--button-bg\), 0 0 0 var\(--button-border-width\) var\(--button-border\);/s);
+  assert.match(styles, /\.new-chat,[\s\S]*\.qa-confirm-yes,[\s\S]*\.kt-feedback-submit\s*\{[\s\S]*--button-bg: var\(--near-black\);[\s\S]*--button-bg-hover: var\(--dark\);/s);
+  assert.match(styles, /\.inline-action,[\s\S]*\.bridge-full-btn\.secondary,[\s\S]*\.route-back\s*\{[\s\S]*--button-bg: transparent;[\s\S]*--button-bg-hover: var\(--near-black\);[\s\S]*--button-fg-hover: var\(--ivory\);/s);
+  assert.match(styles, /\.tool-btn,[\s\S]*\.rating-row button,[\s\S]*\.bridge-link-btn\s*\{[\s\S]*--button-bg: var\(--ivory\);[\s\S]*--button-border-hover: var\(--border-soft\);/s);
+  assert.match(styles, /\.tool-btn:hover,[\s\S]*\.bridge-full-btn:hover,[\s\S]*\.bridge-link-btn:focus-visible\s*\{[\s\S]*box-shadow: 0 0 0 var\(--button-spacer-hover\) var\(--button-bg\), 0 0 0 var\(--button-border-width-hover\) var\(--button-border-hover\);/s);
+  assert.doesNotMatch(styles, /\.bridge-full-btn\.secondary:hover\s*\{[\s\S]*background: var\(--near-black\);/s);
+});
+
+test("home prompt cards and chat mode popup use linked highlight hover spacing", () => {
+  const styles = stylesCss();
+
+  assert.match(styles, /\.prompt-grid:has\(\.prompt-card:hover, \.prompt-card:focus-visible\) \.prompt-card:not\(:hover\):not\(:focus-visible\)\s*\{[^}]*background: var\(--sand\);/s);
+  assert.match(styles, /\.prompt-card:hover,\s*\n\s*\.prompt-card:focus-visible\s*\{[^}]*border-color: var\(--border-hover\);[\s\S]*box-shadow: 0 8px 28px rgba\(0,0,0,\.08\);/s);
+  assert.match(styles, /\.scope-popup,[\s\S]*\.mode-popup\s*\{[^}]*padding: 12px;/s);
+  assert.match(styles, /\.scope-popup-list,\s*\n\s*\.mode-popup-list\s*\{[^}]*gap: 6px;/s);
+  assert.match(styles, /\.mode-popup-list:has\(\.mode-option:hover, \.mode-option:focus-visible\) \.mode-option:not\(:hover\):not\(:focus-visible\):not\(\.active\)\s*\{[^}]*color: var\(--olive\);/s);
 });
 
 test("QA confirmation and rating are opened from assistant message tool buttons", () => {
@@ -834,33 +856,39 @@ test("web UI loads persistent per-user history and restores selected Q&A", () =>
   assert.match(styles, /\.history-delete\.is-confirming/);
 });
 
-test("theme uses terracotta for committed primary actions without dominating surfaces", () => {
+test("theme follows latest Claude Anthropic design-system tokens and component roles", () => {
   const html = indexHtml();
   const styles = stylesCss();
 
-  assert.match(styles, /--bg:\s*#f5f4ed/);
-  assert.match(styles, /--surface:\s*#faf9f5/);
+  assert.match(styles, /font-family: "Anthropic Sans"/);
+  assert.match(styles, /\/assets\/fonts\/69971a00a3295036497e1a28_AnthropicSans-Roman-Web\.woff2/);
+  assert.match(styles, /font-family: "Anthropic Serif"/);
+  assert.match(styles, /font-family: "Anthropic Mono"/);
+  assert.match(styles, /--bg:\s*#faf9f5/);
+  assert.match(styles, /--surface:\s*#f0eee6/);
   assert.match(styles, /--fg:\s*#141413/);
-  assert.match(styles, /--accent:\s*#c96442/);
-  assert.match(styles, /--accent-2:\s*#d97757/);
+  assert.match(styles, /--dark:\s*#3d3d3a/);
+  assert.match(styles, /--sand:\s*#e8e6dc/);
+  assert.match(styles, /--accent:\s*#d97757/);
+  assert.match(styles, /--accent-2:\s*#c6613f/);
   assert.match(styles, /--ring-color:\s*#d1cfc5/);
-  assert.match(styles, /--terracotta:\s*#c96442/);
-  assert.match(styles, /--focus:\s*#c96442/);
-  assert.doesNotMatch(styles, /rgba\(56,\s*152,\s*236/);
-  assert.match(styles, /button:focus-visible,[\s\S]*outline: 3px solid rgba\(201,\s*100,\s*66,\s*\.24\);/);
-  assert.match(styles, /\.bridge-field input:focus,[\s\S]*border-color: var\(--focus\);[\s\S]*box-shadow: 0 0 0 3px rgba\(201,100,66,\.16\);/);
+  assert.match(styles, /--terracotta:\s*#d97757/);
+  assert.match(styles, /--focus:\s*#2c84db/);
+  assert.match(styles, /button:focus-visible,[\s\S]*outline: 2px solid var\(--focus\);/);
+  assert.match(styles, /\.bridge-field input:focus,[\s\S]*border-color: var\(--focus\);[\s\S]*box-shadow: 0 0 0 3px rgba\(44,132,219,\.16\);/);
   assert.match(styles, /\.app-shell\s*\{[^}]*background: var\(--bg\);/s);
   assert.match(styles, /\.sidebar\s*\{[^}]*background: var\(--surface\);/s);
-  assert.match(styles, /\.topbar\s*\{[^}]*background: rgba\(245,244,237,\.82\);/s);
+  assert.match(styles, /\.topbar\s*\{[^}]*background: rgba\(250,249,245,\.88\);/s);
   assert.match(styles, /\.composer\s*\{[^}]*width: min\(100%, var\(--composer-max\)\);/s);
   assert.match(styles, /--composer-max:\s*840px/);
   assert.match(styles, /@media \(min-width: 1440px\)[\s\S]*\.thread\s*\{[\s\S]*width: min\(100%, 850px\);[\s\S]*--composer-max:\s*840px/s);
-  assert.match(styles, /\.new-chat\s*\{[^}]*background: var\(--near-black\);/s);
+  assert.match(styles, /\.new-chat,[\s\S]*\.kt-feedback-submit\s*\{[\s\S]*--button-bg: var\(--near-black\);/s);
   assert.match(styles, /\.send-btn\s*\{[^}]*background: var\(--terracotta\);/s);
-  assert.match(styles, /\.qa-confirm-yes\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.match(styles, /\.qa-confirm-yes,[\s\S]*\.kt-feedback-submit\s*\{[\s\S]*--button-bg: var\(--near-black\);/s);
   assert.doesNotMatch(styles, /\.triage-send-btn/);
-  assert.match(styles, /#triageReloadBtn,[\s\S]*#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{[\s\S]*background: var\(--terracotta\);/s);
-  assert.match(styles, /\.backup-schedule-toggle input:checked \+ \.switch-ui\s*\{[^}]*background: var\(--terracotta\);/s);
+  assert.doesNotMatch(styles, /#triageReloadBtn,[\s\S]*#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{/s);
+  assert.match(styles, /#backupRunBtn,[\s\S]*#backupInstallScheduleBtn,[\s\S]*\.bridge-full-btn\.save-permissions\s*\{[\s\S]*--button-bg: var\(--near-black\);/s);
+  assert.match(styles, /\.backup-schedule-toggle input:checked \+ \.switch-ui\s*\{[^}]*background: var\(--focus\);/s);
   assert.match(styles, /\.brand-mark\s*\{[^}]*background: transparent;/s);
   assert.match(styles, /\.welcome-mark\s*\{[^}]*background: transparent;/s);
   assert.match(styles, /\.avatar\s*\{[^}]*background: var\(--terracotta\);[^}]*color: var\(--ivory\);/s);
@@ -873,6 +901,17 @@ test("theme uses terracotta for committed primary actions without dominating sur
   assert.doesNotMatch(styles, /--claude-orange/);
   assert.doesNotMatch(styles, /linear-gradient\(135deg, var\(--claude-orange\)/);
   assert.doesNotMatch(styles, /#b85f3d/);
+});
+
+test("web UI serves bundled design-system font assets through a guarded asset route", () => {
+  const main = fs.readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+  const styles = stylesCss();
+
+  assert.match(styles, /\/assets\/fonts\/69971a2e55d24d61bc045b1a_AnthropicMono-Roman-Web\.woff2/);
+  assert.match(main, /url\.pathname\.startsWith\("\/assets\/"\)/);
+  assert.match(main, /const normalizedRoot = path\.resolve\(assetRoot\)/);
+  assert.match(main, /!assetPath\.startsWith\(normalizedRoot \+ path\.sep\)/);
+  assert.match(main, /"\.woff2": "font\/woff2"/);
 });
 
 test("web UI declares every DOM id used by the app shell", () => {

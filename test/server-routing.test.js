@@ -50,10 +50,11 @@ test("web logo asset is served as png and included in build output", () => {
   const logo = fs.readFileSync(path.join(import.meta.dirname, "../src/web/assets/bridge-logo.png"));
 
   assert.match(source, /import fs from "node:fs"/);
-  assert.match(source, /url\.pathname === "\/assets\/bridge-logo\.png"/);
+  assert.match(source, /url\.pathname\.startsWith\("\/assets\/"\)/);
   assert.match(source, /getPluginDir\(\)/);
-  assert.match(source, /path\.join\(this\.getPluginDir\(\), "assets", "bridge-logo\.png"\)/);
-  assert.match(source, /this\.sendBinary\(res, logo, "image\/png"\)/);
+  assert.match(source, /path\.join\(this\.getPluginDir\(\), "assets"\)/);
+  assert.match(source, /"\.png": "image\/png"/);
+  assert.match(source, /this\.sendBinary\(res, fs\.readFileSync\(assetPath\), contentTypes\[ext\]/);
   assert.match(source, /sendBinary\(res, body, contentType/);
   assert.match(build, /src\/web\/assets/);
   assert.match(build, /fs\.cpSync\(.*assets.*recursive: true/);
@@ -71,9 +72,11 @@ test("Claude Code Desktop logo thinking animations are copied into project asset
   const gifDir = path.join(import.meta.dirname, "../src/web/assets/ccd-thinking");
   const gifs = fs.existsSync(gifDir) ? fs.readdirSync(gifDir).filter((name) => name.endsWith(".gif")) : [];
 
-  assert.match(source, /url\.pathname === "\/assets\/ccd-logo-thinking\.js"/);
-  assert.match(source, /path\.join\(this\.getPluginDir\(\), "assets", "ccd-logo-thinking\.js"\)/);
-  assert.match(source, /this\.sendBinary\(res, animation, "application\/javascript; charset=utf-8"\)/);
+  assert.match(source, /url\.pathname\.startsWith\("\/assets\/"\)/);
+  assert.match(source, /path\.join\(this\.getPluginDir\(\), "assets"\)/);
+  assert.match(source, /"\.js": "application\/javascript; charset=utf-8"/);
+  assert.match(source, /const normalizedRoot = path\.resolve\(assetRoot\)/);
+  assert.match(source, /!assetPath\.startsWith\(normalizedRoot \+ path\.sep\)/);
   assert.match(build, /src\/web\/assets/);
   for (const key of ["thinking", "waiting", "tickle", "orbiting", "writing", "shimmer", "entrance", "exit"]) {
     assert.match(asset, new RegExp(key + ":\\{svg:'<svg viewBox="), "missing official animation " + key);
@@ -93,6 +96,19 @@ test("Claude Code Desktop logo thinking animations are copied into project asset
   assert.doesNotMatch(source, /ObjectLighthouse|ObjectQuill/);
   assert.doesNotMatch(asset, /cf4ec74fb|c97db5174|ObjectLighthouse|ObjectQuill/);
   assert.equal(gifs.length, 0);
+});
+
+test("design-system fonts are bundled and served as font assets", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/main.js"), "utf8");
+  const styles = fs.readFileSync(path.join(import.meta.dirname, "../src/web/styles.js"), "utf8");
+  const fontsDir = path.join(import.meta.dirname, "../src/web/assets/fonts");
+  const fonts = fs.readdirSync(fontsDir).filter((name) => name.endsWith(".woff2"));
+
+  assert.match(source, /"\.woff2": "font\/woff2"/);
+  assert.match(styles, /\/assets\/fonts\/69971a00a3295036497e1a28_AnthropicSans-Roman-Web\.woff2/);
+  assert.match(styles, /\/assets\/fonts\/69971a1551eb6cda0d656e8a_AnthropicSerif-Roman-Web\.woff2/);
+  assert.match(styles, /\/assets\/fonts\/69971a2e55d24d61bc045b1a_AnthropicMono-Roman-Web\.woff2/);
+  assert.equal(fonts.length, 6);
 });
 
 test("triage routes use Sub2 identity, scope checks, and admin confirmation", () => {

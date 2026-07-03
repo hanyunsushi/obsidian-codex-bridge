@@ -135,14 +135,7 @@ class ObsidianCodexBridgePlugin extends Plugin {
       if (req.method === "GET" && url.pathname === "/") return this.sendText(res, indexHtml(this.assetVersion), "text/html; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/styles.css") return this.sendText(res, stylesCss(), "text/css; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/app.js") return this.sendText(res, appJs(), "application/javascript; charset=utf-8");
-      if (req.method === "GET" && url.pathname === "/assets/bridge-logo.png") {
-        const logo = fs.readFileSync(path.join(this.getPluginDir(), "assets", "bridge-logo.png"));
-        return this.sendBinary(res, logo, "image/png");
-      }
-      if (req.method === "GET" && url.pathname === "/assets/ccd-logo-thinking.js") {
-        const animation = fs.readFileSync(path.join(this.getPluginDir(), "assets", "ccd-logo-thinking.js"));
-        return this.sendBinary(res, animation, "application/javascript; charset=utf-8");
-      }
+      if (req.method === "GET" && url.pathname.startsWith("/assets/")) return this.sendAsset(res, url.pathname);
       if (req.method === "GET" && url.pathname === "/api/health") return this.sendJson(res, { ok: true, service: "obsidian-codex-bridge" });
       if (url.pathname.startsWith("/api/") && !this.authorize(req)) return this.sendJson(res, { error: "Unauthorized" }, 401);
       if (req.method === "GET" && url.pathname === "/api/auth/me") return this.handleAuthMe(req, res);
@@ -1222,6 +1215,22 @@ class ObsidianCodexBridgePlugin extends Plugin {
     });
     res.end(body);
   }
+
+  sendAsset(res, pathname) {
+    const rel = decodeURIComponent(pathname.replace(/^\/assets\//, ""));
+    const assetRoot = path.join(this.getPluginDir(), "assets");
+    const assetPath = path.resolve(assetRoot, rel);
+    const normalizedRoot = path.resolve(assetRoot);
+    if (!assetPath.startsWith(normalizedRoot + path.sep)) return this.sendJson(res, { error: "Not found" }, 404);
+    if (!fs.existsSync(assetPath) || !fs.statSync(assetPath).isFile()) return this.sendJson(res, { error: "Not found" }, 404);
+    const ext = path.extname(assetPath).toLowerCase();
+    const contentTypes = {
+      ".js": "application/javascript; charset=utf-8",
+      ".png": "image/png",
+      ".woff2": "font/woff2",
+    };
+    return this.sendBinary(res, fs.readFileSync(assetPath), contentTypes[ext] || "application/octet-stream");
+  }
 }
 
 class BridgeSettingTab extends PluginSettingTab {
@@ -1234,7 +1243,8 @@ class BridgeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const settings = this.plugin.getSettings();
     containerEl.empty();
-    containerEl.createEl("h2", { text: "Obsidian Codex Bridge" });
+    containerEl.addClass("obsidian-codex-bridge-settings");
+    containerEl.createEl("h2", { text: "Obsidian Codex Bridge", cls: "obsidian-codex-bridge-settings-title" });
 
     new Setting(containerEl)
       .setName("Server")

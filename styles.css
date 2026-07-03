@@ -1,5 +1,80 @@
+.obsidian-codex-bridge-settings {
+  --bridge-page: #faf9f5;
+  --bridge-section: #f0eee6;
+  --bridge-raised: #e8e6dc;
+  --bridge-fg: #141413;
+  --bridge-muted: #5e5d59;
+  --bridge-quiet: #87867f;
+  --bridge-border: #d1cfc5;
+  --bridge-focus: #2c84db;
+  color: var(--bridge-fg);
+}
+
+.obsidian-codex-bridge-settings-title {
+  margin: 0 0 18px;
+  color: var(--bridge-fg);
+  font-family: Georgia, "Times New Roman", "Songti SC", serif;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.obsidian-codex-bridge-settings .setting-item {
+  border: 1px solid color-mix(in srgb, var(--bridge-fg) 8%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bridge-section) 88%, var(--background-primary));
+  padding: 14px 16px;
+  margin: 10px 0;
+}
+
+.obsidian-codex-bridge-settings .setting-item-name {
+  color: var(--bridge-fg);
+  font-weight: 600;
+}
+
+.obsidian-codex-bridge-settings .setting-item-description {
+  color: var(--bridge-muted);
+  line-height: 1.5;
+}
+
+.obsidian-codex-bridge-settings .setting-item-control input[type="text"],
+.obsidian-codex-bridge-scopes {
+  border: 1px solid var(--bridge-border);
+  border-radius: 8px;
+  background: var(--bridge-page);
+  color: var(--bridge-fg);
+}
+
+.obsidian-codex-bridge-settings .setting-item-control input[type="text"]:focus-visible,
+.obsidian-codex-bridge-scopes:focus-visible {
+  outline: 2px solid var(--bridge-focus);
+  outline-offset: 2px;
+  border-color: transparent;
+}
+
+.obsidian-codex-bridge-settings button.mod-cta {
+  border-radius: 8px;
+  background: var(--bridge-fg);
+  color: var(--bridge-page);
+}
+
+.obsidian-codex-bridge-settings button.mod-cta:hover {
+  background: #3d3d3a;
+}
+
+.obsidian-codex-bridge-settings h3 {
+  margin: 24px 0 10px;
+  color: var(--bridge-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
 .obsidian-codex-bridge-scopes {
   width: 100%;
   min-height: 180px;
+  padding: 12px;
   font-family: var(--font-monospace);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
